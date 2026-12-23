@@ -8,7 +8,12 @@ const config=JSON.parse(await readFile('vercel.json'))
 const port=Number(process.env.PORT||3000)
 http.createServer(async (req,res)=>{
   try{
-    const url=new URL(req.url,'http://localhost')
+    const host=req.headers.host
+    if (![`localhost:${port}`,`127.0.0.1:${port}`].includes(host)) {
+      res.writeHead(400);return res.end()
+    }
+    const url=new URL(req.url,`http://${host}`)
+    if (url.origin!==`http://${host}`) {res.writeHead(400);return res.end()}
     for (const {key,value} of config.headers[0].headers) res.setHeader(key,value)
     const handler=url.pathname==='/api/pix'?pix:url.pathname==='/api/webhook'?webhook:null
     if(handler){

@@ -16,7 +16,7 @@ O preço anterior mostrado é de R$ 695,62. Os adicionais são opcionais e custa
 1. Extraia o ZIP. Crie um repositório privado no GitHub e envie todo o conteúdo extraído. Na raiz devem aparecer `package.json`, `vercel.json` e as pastas `api`, `lib`, `public` e `tests`. Não envie o ZIP como único arquivo.
 2. Na Vercel, escolha **Add New → Project** e importe o repositório. Selecione **Other**, mantenha a raiz do projeto e use Node.js 24.x. O arquivo `vercel.json` configura o build e a saída pública. Não selecione `public` como raiz do projeto.
 3. Clique em **Deploy**. Enquanto o Pix não estiver configurado, os campos e o botão **GERAR PIX** ficam desativados.
-4. Escolha o domínio definitivo. Guarde o endereço HTTPS sem barra no final. Não use a URL temporária de um deploy.
+4. Abra a loja pelo endereço de produção na Vercel. O checkout identifica o domínio automaticamente.
 
 ## 2. Ativar cobranças
 
@@ -24,15 +24,14 @@ Confirme que a conta da AnubisPay está autorizada a receber pela oferta, que o 
 
 Na AnubisPay, acesse **Integração → API Keys** e crie uma chave privada com permissões de leitura e escrita. Se houver restrição por IP, confira se os IPs de saída do projeto na Vercel estão autorizados.
 
-Na Vercel, abra **Settings → Environment Variables** e selecione apenas **Production**. Preencha as três variáveis e faça um novo deploy.
+Na Vercel, abra **Settings → Environment Variables** e selecione apenas **Production**. Preencha as duas variáveis e faça um novo deploy.
 
 | Variável | Valor |
 |---|---|
 | `PIX_MODE` | `live` |
-| `SITE_URL` | Endereço exato da loja, como `https://comprar.exemplo.com.br`, sem barra final |
 | `ANUBIS_PRIVATE_KEY` | Chave privada da AnubisPay, marcada como sensível |
 
-Use apenas o domínio configurado. Redirecione outros domínios para ele na Vercel. Um domínio divergente recebe HTTP 403 ao tentar cobrar. Para suspender as cobranças, altere `PIX_MODE` para `offline` e publique novamente.
+A página e a API devem estar no mesmo domínio. Requisições de outros sites recebem HTTP 403. Para suspender as cobranças, altere `PIX_MODE` para `offline` e publique novamente.
 
 **Nunca compartilhe a chave no chat, no GitHub ou no código público.** O arquivo `.env.example` contém apenas nomes e valores vazios. Aplique limites de requisições a POST /api/pix no Firewall da Vercel conforme seu tráfego. Lembre que cada aba com Pix aberto consulta o status aproximadamente dez vezes por minuto.
 
@@ -53,7 +52,7 @@ A consulta de status funciona sem banco de dados. Para também registrar notific
 - `UPSTASH_REDIS_REST_URL` recebe o endpoint HTTPS REST do banco.
 - `UPSTASH_REDIS_REST_TOKEN` recebe o token REST com escrita. Marque-o como sensível.
 
-Com apenas uma das duas variáveis preenchida, o checkout bloqueia novas cobranças. Com ambas preenchidas, o servidor envia `webhookUrl` na criação de cada Pix novo. O endereço é `SITE_URL/api/webhook` e precisa aceitar POST por HTTPS na porta 443, sem redirecionamento nem proteção por login. Não é preciso cadastrar esse endereço como webhook do painel. As assinaturas de painel seguem outra regra.
+Com apenas uma das duas variáveis preenchida, o checkout bloqueia novas cobranças. Com ambas preenchidas, o servidor envia `webhookUrl` na criação de cada Pix novo. O endereço é gerado automaticamente no domínio usado na compra, com o caminho `/api/webhook`. Esse caminho precisa aceitar POST por HTTPS na porta 443, sem redirecionamento nem proteção por login. Não é preciso cadastrar esse endereço como webhook do painel. As assinaturas de painel seguem outra regra.
 
 O servidor verifica **X-Webhook-Signature** com HMAC-SHA256 sobre o corpo bruto usando a chave derivada por transação, consulta a AnubisPay e confere o pedido e o valor. Cada evento confirmado é gravado uma vez em `pix:event:<id do evento>` por 90 dias, sem nome, documento, e-mail ou telefone. Os eventos não substituem a consulta do status atual para entrega. Na rotação, mantenha a chave anterior temporariamente em `ANUBIS_PREVIOUS_PRIVATE_KEY` enquanto houver cobranças ou reenvios antigos.
 

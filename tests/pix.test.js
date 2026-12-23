@@ -4,14 +4,15 @@ import {createHmac} from 'node:crypto'
 import {total,validDocument} from '../public/catalog.js'
 import {payment,asCents,webhook} from '../lib/payments.js'
 
-const env={PIX_MODE:'live',ANUBIS_PRIVATE_KEY:'mock-only',SITE_URL:'https://loja.example.org'}
+const env={PIX_MODE:'live',ANUBIS_PRIVATE_KEY:'mock-only'}
+const shop='https://loja.example.org'
 const withStore={...env,UPSTASH_REDIS_REST_TOKEN:'mock',UPSTASH_REDIS_REST_URL:'https://store.example.org'}
 const body={action:'create',items:['stiper','pontos'],name:'Teste Local',email:'teste@example.org',
   phone:'11999999999',document:'52998224725',order:'01234567-0123-4567-8181-111111111111'}
 const tx={id:'txn_123',status:'PENDING',paymentMethod:'pix',amount:462.12,currency:'BRL',
   metadata:{order_id:body.order,product:'auriculoterapia',extras:'stiper,pontos'},
   pix:{qrCode:{emv:'000201-FICTICIO-TESTE-SEM-VALOR'}}}
-const post=(data, origin=env.SITE_URL)=>new Request(env.SITE_URL+'/api/pix',{
+const post=(data, origin=shop)=>new Request(shop+'/api/pix',{
   method:'POST',headers:{'Content-Type':'application/json',origin},body:JSON.stringify(data)})
 function provider(t,data=tx){
   return t.mock.method(globalThis,'fetch',async()=>Response.json({success:true,data}))
@@ -57,7 +58,7 @@ test('criação e reenvio usam o mesmo identificador e devolvem somente informa�
     assert.equal(opts.headers['X-API-Key'],env.ANUBIS_PRIVATE_KEY)
     const payload=JSON.parse(opts.body)
     assert.equal(payload.amount,462.12)
-    assert.equal(payload.webhookUrl,env.SITE_URL+'/api/webhook')
+    assert.equal(payload.webhookUrl,shop+'/api/webhook')
   }
 })
 test('consulta exige token válido e confere o valor e o pedido antes de confirmar',async t=>{
@@ -81,7 +82,7 @@ function hook(data,extra=''){
   const raw=JSON.stringify(data)
   const key=createHmac('sha256',env.ANUBIS_PRIVATE_KEY).update('anubispay:transaction-webhook:v1:'+tx.id).digest()
   const signature=createHmac('sha256',key).update(raw).digest('hex')
-  return new Request(env.SITE_URL+'/api/webhook',{method:'POST',body:raw+extra,headers:{'X-Webhook-Signature':signature}})
+  return new Request(shop+'/api/webhook',{method:'POST',body:raw+extra,headers:{'X-Webhook-Signature':signature}})
 }
 test('webhook exige assinatura do corpo exato e confirmação no provedor',async t=>{
   const mock=provider(t)
@@ -110,9 +111,35 @@ test('webhook registra eventos de forma idempotente sem gravar CPF ou e-mail',as
 
 test('o checkout só habilita Pix com configuração de produção completa', async t=>{
   const mock=provider(t)
-  for (const [config,mode] of [[{},'offline'],[{...env,PIX_MODE:'offline'},'offline'],[{...env,SITE_URL:''},'offline'],[env,'live']]) {
-    const result=await payment(new Request(env.SITE_URL+'/api/pix'),config)
+  for (const [config,mode] of [[{},'offline'],[{...env,PIX_MODE:'offline'},'offline'],[{...env,ANUBIS_PRIVATE_KEY:''},'offline'],[env,'live']]) {
+    const result=await payment(new Request(shop+'/api/pix'),config)
     assert.deepEqual(await result.json(),{mode})
   }
+  assert.equal(mock.mock.callCount(),0)
+})
+
+test('aceita domínio próprio e domínio Vercel, com ou sem webhook',async t=>{
+  const mock=provider(t)
+  for(const origin of ['https://minha-loja.vercel.app','https://comprar.example.org']) {
+    for(const config of [env,withStore]) {
+      const req=new Request(origin+'/api/pix?origem=loja',{
+        method:'POST',headers:{origin,'Content-Type':'application/json','X-Forwarded-Host':'outro.example.org'},
+        body:JSON.stringify(body)
+      })
+      const result=await payment(req,config)
+      assert.equal(result.status,200)
+      const payload=JSON.parse(mock.mock.calls.at(-1).arguments[1].body)
+      assert.equal(payload.webhookUrl,config===withStore ? origin+'/api/webhook' : undefined)
+    }
+  }
+})
+test('bloqueia origem ausente e webhook em HTTP',async t=>{
+  const mock=provider(t)
+  const missing=post(body)
+  missing.headers.delete('origin')
+  assert.equal((await payment(missing,env)).status,403)
+  const req=new Request('http://loja.example.org/api/pix',{method:'POST',
+    headers:{origin:'http://loja.example.org','Content-Type':'application/json'},body:JSON.stringify(body)})
+  assert.equal((await payment(req,withStore)).status,503)
   assert.equal(mock.mock.callCount(),0)
 })
