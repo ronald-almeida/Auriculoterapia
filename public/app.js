@@ -81,10 +81,15 @@ for(const input of inputs){
 async function request(body){
   const response=await fetch('/api/pix', {
     ...(body && {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),
-    cache:'no-store',signal:AbortSignal.timeout(body?.action==='renew'?26000:16000)
+    cache:'no-store',signal:AbortSignal.timeout(body?.action==='renew'?41000:body?.action==='create'?32000:16000)
   })
   const result=await response.json()
-  if(!response.ok) throw new Error(result.error || 'Erro de comunicação.',{cause:response.status})
+  if(!response.ok){
+    const error=new Error(result.error || 'Erro de comunicação.',{cause:response.status})
+    error.ref=result.ref
+    error.canRestart=result.canRestart===true
+    throw error
+  }
   return result
 }
 const label = value => { el('buy').lastElementChild.textContent=value }
@@ -116,7 +121,24 @@ function clearCode(){
   el('qr').removeAttribute('src')
   el('emv').value=''
 }
+function clearChoices(){
+  for(const id of ['replace','confirm-replace','another','renew']) show(id,false)
+}
+function renderPendingCode(){
+  show('code',true)
+  show('qr',Boolean(active.qr))
+  show('copy',Boolean(active.emv))
+  el('emv').closest('label').hidden=!active.emv
+  if(active.qr) el('qr').src=active.qr
+  el('emv').value=active.emv||''
+  text('copy','Copiar código Pix')
+  text('instruction',!active.emv?'A cobrança foi criada. Estamos buscando o código Pix.':
+    active.qr?'Escaneie o QR Code ou copie o código para o aplicativo do seu banco. Confira o valor e o favorecido antes de pagar.':
+    'Copie o código Pix para o aplicativo do seu banco. Confira o valor e o favorecido antes de pagar.')
+  text('state',active.emv?'Aguardando pagamento…':'Consultando o código…')
+}
 function showExpired(){
+  clearChoices()
   clearInterval(ticker)
   clearCode()
   dialog.classList.add('expired')
@@ -136,6 +158,8 @@ function tick(){
 }
 function finish(status){
   stopWatching()
+  clearChoices()
+  show('another',status==='APPROVED'||status==='REFUNDED')
   clearCode()
   show('renew',false)
   dialog.classList.remove('expired')
@@ -158,26 +182,23 @@ function accept(result,selected){
 }
 function openPayment(){
   stopWatching()
+  clearChoices()
+  clearCode()
   dialog.classList.remove('expired')
   show('renew',false)
   text('close','Fechar')
   text('title','Pague com Pix')
   text('due',format(active.cents))
   text('instruction','Escaneie o QR Code ou copie o código para o aplicativo do seu banco. Confira o valor e o favorecido antes de pagar.')
-  text('reference','Transação '+active.id)
+  text('reference','Pix via AnubisPay · '+active.id)
   text('state','Aguardando pagamento…')
   if(Object.hasOwn(terminal,active.status)) finish(active.status)
   else if(expired()) showExpired()
-  else if(active.qr){
-    show('code',true)
-    el('qr').src=active.qr
-    el('emv').value=active.emv
-    text('copy','Copiar código Pix')
+  else{
+    renderPendingCode()
+    show('replace',active.renewable===true)
     tick()
     ticker=setInterval(tick,500)
-  }else{
-    clearCode()
-    text('state','Consultando pagamento…')
   }
   if(!dialog.open) dialog.showModal()
   dialog.scrollTop=0
@@ -193,6 +214,7 @@ function resetForm(){
   label('GERAR PIX')
 }
 function sessionEnded(){
+  clearChoices()
   resetForm()
   dialog.classList.remove('expired')
   clearCode()
@@ -205,7 +227,7 @@ function sessionEnded(){
 async function poll(version){
   if(version!==sequence || !active || !dialog.open) return
   try {
-    const {status,remainingMs}=await request({action:'status',token:active.token})
+    const {status,remainingMs,qr,emv}=await request({action:'status',token:active.token,needCode:!active.emv})
     if(version!==sequence || !dialog.open) return
     if(Object.hasOwn(terminal,status)) return finish(status)
     if(retryable.includes(status)){
@@ -220,46 +242,73 @@ async function poll(version){
     }
     if(expired()){
       if(!dialog.classList.contains('expired')) showExpired()
-    } else if(active.qr) text('state','Aguardando pagamento…')
+    }else if(!active.emv && emv){
+      active.emv=emv
+      active.qr=qr
+      save(active)
+      if(el('confirm-replace').hidden) renderPendingCode()
+    }else if(active.emv) text('state','Aguardando pagamento…')
   }catch(e){
     if(version!==sequence || !dialog.open) return
     if(e.cause===403) return sessionEnded()
-    if(!expired()) text('state','Falha ao consultar o pagamento. Tentando novamente…')
+    if(!expired()) text('state','Falha ao consultar o pagamento. Tentando novamente…'+(e.ref?' Referência '+e.ref+'.':''))
   }
   if(dialog.open && version===sequence) timer=setTimeout(()=>poll(version),expired()?15000:6000)
 }
+el('replace').onclick=()=>{
+  if(busy || !active?.renewable || active.status!=='PENDING' || expired()) return
+  clearCode()
+  show('replace',false)
+  show('confirm-replace',true)
+  show('renew',true)
+  text('title','Gerar outro Pix?')
+  text('instruction','O novo código terá os mesmos dados, produtos e valor.')
+  dialog.scrollTop=0
+}
+el('keep').onclick=()=>{if(!busy && active) openPayment()}
+el('another').onclick=()=>{
+  if(busy || !['APPROVED','REFUNDED'].includes(active?.status)) return
+  dialog.close()
+  resetForm()
+  el('email').focus()
+}
 renew.onclick=async()=>{
-  if(busy || !active?.renewable || !expired()) return
+  const replace=!el('confirm-replace').hidden
+  if(busy || !active?.renewable || (!expired() && !replace)) return
   stopWatching()
   busy=true
   const previous=active
   renew.disabled=true
+  el('keep').disabled=true
   el('buy').disabled=true
   text('renew','Gerando Pix…')
   text('state','')
   try{
-    const result=await request({action:'renew',token:previous.token})
+    const result=await request({action:'renew',token:previous.token,replace:true})
     if(result.token){
       accept(result,previous.items)
       if(dialog.open) openPayment()
     }else if(Object.hasOwn(terminal,result.status)){
       finish(result.status)
-    }else if(result.status==='PENDING' && result.remainingMs>0 && previous.qr){
+    }else if(result.status==='PENDING' && result.remainingMs>0){
+      previous.status='PENDING'
       previous.deadline=Date.now()+Math.min(result.remainingMs,windowMs)
       save(previous)
       if(dialog.open) openPayment()
     }else throw new Error()
   }catch(e){
     if(e.cause===403) return sessionEnded()
-    const message='Não foi possível gerar o Pix. Tente novamente. Se já pagou, não repita o pagamento.'
+    const message=e.ref?e.message:'Não foi possível verificar a emissão do Pix. Se já pagou, não repita o pagamento.'
     if(dialog.open){
       text('state',message)
-      timer=setTimeout(()=>poll(sequence),6000)
+      const version=sequence
+      timer=setTimeout(()=>poll(version),6000)
     }else text('error',message)
   }finally{
     busy=false
     el('buy').disabled=false
     renew.disabled=false
+    el('keep').disabled=false
     text('renew','GERAR NOVO PIX')
   }
 }
@@ -278,10 +327,17 @@ el('copy').onclick=async()=>{
   try {await navigator.clipboard.writeText(active.emv);text('copy','Código copiado!')}
   catch {el('emv').focus();el('emv').select();text('copy','Selecione e copie o código acima')}
 }
+el('new-attempt').onclick=()=>{
+  if(busy || active || !attempt) return
+  if(!window.confirm('Já pagou? Não gere outra cobrança. Se ainda não pagou, confirme para iniciar um novo pedido com os mesmos dados.')) return
+  attempt=null
+  el('checkout').requestSubmit()
+}
 el('checkout').addEventListener('submit',async e=>{
   e.preventDefault()
   if (busy || mode!=='live') return
   if (active) return openPayment()
+  show('new-attempt',false)
   const invalid=inputs.filter(input=>!validate(input))
   if(invalid.length) return invalid[0].focus()
   text('error','')
@@ -302,7 +358,8 @@ el('checkout').addEventListener('submit',async e=>{
   }catch(e){
     text('error',typeof e.cause==='number'?e.message:'Falha de conexão. Se já pagou, não pague novamente. Consulte o suporte.')
     lock(false)
-    label('GERAR PIX')
+    show('new-attempt',e.canRestart===true || typeof e.cause!=='number')
+    label('TENTAR NOVAMENTE')
   }finally{busy=false;el('buy').disabled=false}
 })
 async function init(){

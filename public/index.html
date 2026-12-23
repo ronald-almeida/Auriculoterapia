@@ -6,8 +6,8 @@
   <title>Entendendo Auriculoterapia | Finalizar compra</title>
   <meta name="robots" content="noindex,nofollow">
   <link rel="icon" href="/assets/curso.webp">
-  <link rel="stylesheet" href="/style.css">
-  <script type="module" src="/app.js"></script>
+  <link rel="stylesheet" href="/style.css?v=112">
+  <script type="module" src="/app.js?v=112"></script>
 </head>
 <body>
 <svg class="icons" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -46,7 +46,7 @@
           <svg class="icon"><use href="#pix"/></svg><div><b>Pix</b><p>QR Code ou Pix Copia e Cola</p></div>
           <svg class="icon chosen" aria-label="Selecionado"><use href="#check"/></svg>
         </div>
-        <p class="explain">Ao clicar em GERAR PIX, você receberá o código Pix da Hotmart para pagar pelo aplicativo do seu banco.</p>
+        <p class="explain">Ao clicar em GERAR PIX, você receberá o código Pix da AnubisPay para pagar pelo aplicativo do seu banco.</p>
       </div>
       <div class="right">
         <h2><svg class="icon"><use href="#bag"/></svg>Aproveite e compre junto</h2>
@@ -66,8 +66,9 @@
         <div id="rows"></div>
         <div class="total" aria-live="polite">Total via Pix <strong id="total">R$ 295,62</strong></div>
         <button id="buy" aria-describedby="error" disabled><svg class="icon"><use href="#lock"/></svg><span>GERAR PIX</span></button>
-        <p class="secure"><svg class="icon"><use href="#shield"/></svg>Pagamento via Pix processado pela Hotmart</p>
+        <p class="secure"><svg class="icon"><use href="#shield"/></svg>Pagamento via Pix processado pela AnubisPay</p>
         <p id="error" role="alert"></p>
+        <button class="plain" id="new-attempt" type="button" hidden>Gerar outro Pix com os mesmos dados</button>
       </div>
     </form>
     <div class="contact">
@@ -96,14 +97,20 @@
     <button type="button" id="copy">Copiar código Pix</button>
   </div>
   <p id="state" role="status"></p>
+  <button type="button" class="plain" id="replace" hidden>Gerar outro Pix com os mesmos dados</button>
+  <div id="confirm-replace" hidden>
+    <p>Se já pagou, aguarde a confirmação. O código anterior ainda pode funcionar no banco. Pague apenas uma vez.</p>
+    <button type="button" class="plain" id="keep">Manter este Pix</button>
+  </div>
   <button type="button" id="renew" hidden>GERAR NOVO PIX</button>
   <small id="reference"></small>
+  <button type="button" class="plain" id="another" hidden>Iniciar outra compra</button>
   <button class="plain" id="close">Fechar</button>
 </dialog>
 <dialog id="policy" aria-labelledby="policy-title">
   <h2 id="policy-title">Privacidade</h2>
-  <p>Roselaine Aparecida de Oliveira Ltda usa seu nome, CPF ou CNPJ, celular e e-mail para identificar o pedido e processar o Pix com a Hotmart.</p>
-  <p>Esta aba guarda o QR Code e um código criptografado com os dados do pedido por até 24 horas para consultar o pagamento ou gerar um novo Pix. O registro de eventos, quando ativo, guarda os identificadores do pedido, produtos, valor e situação por até 90 dias. Os registros da Hotmart seguem as regras do serviço.</p>
+  <p>Roselaine Aparecida de Oliveira Ltda usa seu nome, CPF ou CNPJ, celular e e-mail para identificar o pedido e processar o Pix com a AnubisPay.</p>
+  <p>Esta aba guarda o QR Code e um código criptografado com os dados do pedido por até 24 horas para consultar o pagamento ou gerar um novo Pix. O registro de eventos, quando ativo, guarda os identificadores do pedido, produtos, valor e situação por até 90 dias. Os registros da AnubisPay seguem as regras do serviço.</p>
   <p>Para solicitar acesso, correção ou exclusão de dados, escreva para <a href="mailto:contato@roselaineoliveira.com.br">contato@roselaineoliveira.com.br</a>.</p>
   <form method="dialog"><button>Fechar</button></form>
 </dialog>

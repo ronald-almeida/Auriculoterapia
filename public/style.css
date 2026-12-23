@@ -130,3 +130,8 @@ dialog p{margin:14px 0;color:var(--gray)}
   #payment #qr{width:min(222px,100%)}
   #payment #instruction{margin:10px 0}
 }
+
+#replace,#keep,#another{color:#006740;font-weight:600;min-height:40px}
+#confirm-replace p{font-size:14px;color:#573800;background:#fff7e2;padding:12px;border-radius:8px}
+#payment .plain{padding:7px}
+#new-attempt{margin:10px auto;color:#006740;font-weight:600}
