@@ -24,7 +24,6 @@ h1{font-size:23px;letter-spacing:-.6px;line-height:1.25}
 del{color:var(--gray);font-size:15px}
 .price strong{font-size:30px;letter-spacing:-1px}
 .price div,.value{color:var(--red);font-weight:650}
-#notice{padding:10px 14px;border-radius:7px;margin-top:18px;background:#fff5dc;color:#744516;font-size:13px}
 #checkout{display:grid;grid-template-columns:1.18fr 1fr;padding:28px 0 32px}
 .left,.right,.fields>*{min-width:0}
 .left{padding-right:32px}
@@ -69,7 +68,7 @@ input[type=checkbox]{margin:0;width:18px;height:18px;accent-color:var(--green);c
 .total strong,#due{font-size:24px;letter-spacing:-.6px}
 button{cursor:pointer;border:0;background:var(--green);color:white;font-weight:680;width:100%;padding:15px 8px;border-radius:8px;font-size:17px;transition:background .15s}
 button:hover{background:#006942}
-button:disabled{opacity:.65;cursor:wait}
+button:disabled{opacity:.65;cursor:not-allowed}
 .secure{margin-top:11px;font-size:12px;gap:5px}
 .secure svg{width:16px;height:16px}
 .contact{padding:19px 0;border-top:1px solid var(--line)}

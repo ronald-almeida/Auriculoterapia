@@ -30,7 +30,7 @@ test('validação de CPF e CNPJ',()=>{
   assert.ok(!validDocument('11111111111'))
   assert.ok(!validDocument('04.252.011/0001-11'))
 })
-test('demonstração e configuração incompleta não processam cobranças',async t=>{
+test('modo inativo e configuração incompleta não processam cobranças',async t=>{
   const mock=provider(t)
   for(const config of [{},{...env,ANUBIS_PRIVATE_KEY:''},{...env,UPSTASH_REDIS_REST_URL:'https://test.example.org'}])
     assert.equal((await payment(post(body),config)).status,503)
@@ -106,4 +106,13 @@ test('webhook registra eventos de forma idempotente sem gravar CPF ou e-mail',as
     assert.equal(JSON.parse(value).status,'APPROVED')
     assert.ok(!value.includes(body.email))
   }
+})
+
+test('o checkout só habilita Pix com configuração de produção completa', async t=>{
+  const mock=provider(t)
+  for (const [config,mode] of [[{},'offline'],[{...env,PIX_MODE:'offline'},'offline'],[{...env,SITE_URL:''},'offline'],[env,'live']]) {
+    const result=await payment(new Request(env.SITE_URL+'/api/pix'),config)
+    assert.deepEqual(await result.json(),{mode})
+  }
+  assert.equal(mock.mock.callCount(),0)
 })

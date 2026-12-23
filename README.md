@@ -11,11 +11,11 @@ Este projeto publica uma página própria e duas funções Node.js na Vercel. O 
 
 O preço anterior mostrado é de R$ 695,62. Os adicionais são opcionais e custam R$ 50,75 e R$ 115,75, respectivamente.
 
-## 1. Publicar a demonstração
+## 1. Publicar o checkout
 
 1. Extraia o ZIP. Crie um repositório privado no GitHub e envie todo o conteúdo extraído. Na raiz devem aparecer `package.json`, `vercel.json` e as pastas `api`, `lib`, `public` e `tests`. Não envie o ZIP como único arquivo.
 2. Na Vercel, escolha **Add New → Project** e importe o repositório. Selecione **Other**, mantenha a raiz do projeto e use Node.js 24.x. O arquivo `vercel.json` configura o build e a saída pública. Não selecione `public` como raiz do projeto.
-3. Clique em **Deploy**. Sem variáveis, a página mostra **Demonstração** e os dados do formulário permanecem no navegador. Para testar, use apenas dados fictícios. O botão **Simular compra** abre um resumo sem código pagável.
+3. Clique em **Deploy**. Enquanto o Pix não estiver configurado, os campos e o botão **GERAR PIX** ficam desativados.
 4. Escolha o domínio definitivo. Guarde o endereço HTTPS sem barra no final. Não use a URL temporária de um deploy.
 
 ## 2. Ativar cobranças
@@ -32,13 +32,17 @@ Na Vercel, abra **Settings → Environment Variables** e selecione apenas **Prod
 | `SITE_URL` | Endereço exato da loja, como `https://comprar.exemplo.com.br`, sem barra final |
 | `ANUBIS_PRIVATE_KEY` | Chave privada da AnubisPay, marcada como sensível |
 
-Use apenas o domínio configurado. Redirecione outros domínios para ele na Vercel. Um domínio divergente recebe HTTP 403 ao tentar cobrar. Para voltar à demonstração, altere `PIX_MODE` para `demo` e publique novamente.
+Use apenas o domínio configurado. Redirecione outros domínios para ele na Vercel. Um domínio divergente recebe HTTP 403 ao tentar cobrar. Para suspender as cobranças, altere `PIX_MODE` para `offline` e publique novamente.
 
 **Nunca compartilhe a chave no chat, no GitHub ou no código público.** O arquivo `.env.example` contém apenas nomes e valores vazios. Aplique limites de requisições a POST /api/pix no Firewall da Vercel conforme seu tráfego. Lembre que cada aba com Pix aberto consulta o status aproximadamente dez vezes por minuto.
 
+### Como verificar a configuração
+
+Abra `/api/pix` no domínio de produção. A resposta `{"mode":"live"}` indica que as variáveis foram carregadas. Essa consulta não valida a chave junto à AnubisPay e não emite cobrança. Se aparecer `offline`, verifique as variáveis em **Production** e faça um novo **Redeploy**.
+
 ### Como acompanhar as vendas
 
-O botão **Comprar agora** gera a cobrança com um identificador de tentativa. O cliente pode copiar o código ou escanear o QR Code gerado localmente a partir do EMV. A consulta de status usa um token assinado com validade de 24 horas. A mesma aba pode recuperar a cobrança após recarregar a página. A página não solicita senha bancária.
+O botão **GERAR PIX** gera a cobrança com um identificador de tentativa. O cliente pode copiar o código ou escanear o QR Code gerado localmente a partir do EMV. A consulta de status usa um token assinado com validade de 24 horas. A mesma aba pode recuperar a cobrança após recarregar a página. A página não solicita senha bancária.
 
 Acompanhe as transações no painel da AnubisPay. Confira o status **APPROVED**, o valor, o identificador do pedido e os itens antes de liberar o curso. Os dados da API incluem `metadata.order_id`, `metadata.product` e `metadata.extras` com os identificadores `stiper` e `pontos`. Em caso de timeout, confira o painel antes de iniciar outra tentativa. Nunca libere o curso com base em uma captura de tela.
 
@@ -63,7 +67,7 @@ npm run build
 npm run dev
 ```
 
-Abra [localhost na porta 3000](http://localhost:3000). O build executa testes com respostas simuladas. Nenhum teste emite cobrança real. O servidor local é destinado à demonstração.
+Abra [localhost na porta 3000](http://localhost:3000). O build executa testes com respostas simuladas. Nenhum teste emite cobrança real. Sem configuração, o servidor local mantém os pagamentos desativados.
 
 Antes de divulgar a loja, valide em um iPhone físico, teste o QR e o Copia e Cola em uma operação autorizada, confira o favorecido e valide o registro no painel. Os campos de entrada têm 16 px e o zoom manual permanece disponível.
 

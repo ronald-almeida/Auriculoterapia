@@ -92,12 +92,11 @@ function lock(locked){
   for(const input of [...inputs,...checks]) input.disabled=locked
 }
 function openPayment(){
-  const demo=mode==='demo'
-  text('title',demo?'Simulação de pagamento':'Pague com Pix')
+  text('title','Pague com Pix')
   text('due',format(active.cents))
-  text('instruction',demo?'Demonstração sem cobrança. Na versão ativa, a AnubisPay gera o QR Code e o Pix Copia e Cola.':'Escaneie o QR Code ou copie o código para o aplicativo do seu banco. Confira o valor e o favorecido antes de pagar.')
+  text('instruction','Escaneie o QR Code ou copie o código para o aplicativo do seu banco. Confira o valor e o favorecido antes de pagar.')
   text('state','')
-  text('reference',demo?'':'Transação '+active.id)
+  text('reference','Transação '+active.id)
   show('code',Boolean(active.qr))
   if(active.qr) {
     el('qr').src=active.qr
@@ -105,7 +104,7 @@ function openPayment(){
     text('copy','Copiar código Pix')
   }
   el('payment').showModal()
-  if (!demo) poll()
+  poll()
 }
 async function poll(){
   if(polling || !active || !el('payment').open) return
@@ -131,7 +130,7 @@ async function poll(){
         attempt=null
         save(null)
         lock(false)
-        label('Gerar novo Pix')
+        label('GERAR PIX')
       } else {
         active={...active,qr:null,emv:null}
         save(active)
@@ -160,16 +159,12 @@ el('copy').onclick=async()=>{
 }
 el('checkout').addEventListener('submit',async e=>{
   e.preventDefault()
-  if (busy || !['live','demo'].includes(mode)) return
-  if (active && mode==='live') return openPayment()
+  if (busy || mode!=='live') return
+  if (active) return openPayment()
   const invalid=inputs.filter(input=>!validate(input))
   if(invalid.length) return invalid[0].focus()
   text('error','')
   const selected=items()
-  if(mode==='demo'){
-    active={cents:total(selected)}
-    return openPayment()
-  }
   const body={action:'create',items:selected,name:el('name').value.trim(),email:el('email').value.trim(),
     phone:digits(el('phone').value),document:digits(el('document').value)}
   const signature=JSON.stringify(body)
@@ -189,16 +184,13 @@ el('checkout').addEventListener('submit',async e=>{
   }catch(e){
     text('error',typeof e.cause==='number'?e.message:'Falha de conexão. Se já pagou, não pague novamente. Consulte o suporte.')
     lock(false)
-    label('Tentar novamente')
+    label('GERAR PIX')
   }finally{busy=false;el('buy').disabled=false}
 })
 async function init(){
   try{mode=(await request()).mode}catch{mode='offline'}
-  if(mode==='demo'){
-    text('notice','Demonstração • Use dados fictícios. Nenhuma cobrança será emitida.')
-    show('notice',true)
-    label('Simular compra')
-  }else if(mode==='live'){
+  if(mode==='live'){
+    lock(false)
     try{
       const saved=JSON.parse(sessionStorage.getItem('pix-order'))
       if(saved?.token && saved.savedAt+86400000>Date.now() && total(saved.items)===saved.cents){
@@ -211,8 +203,8 @@ async function init(){
       } else save(null)
     }catch{save(null)}
   }else{
-    text('notice','Pagamento temporariamente indisponível. Entre em contato com o suporte.')
-    show('notice',true)
+    lock(true)
+    text('error','Pix temporariamente indisponível. Entre em contato com o suporte.')
     return
   }
   el('buy').disabled=false
