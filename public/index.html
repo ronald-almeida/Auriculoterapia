@@ -7,7 +7,7 @@
   <meta name="robots" content="noindex,nofollow">
   <link rel="icon" href="/assets/curso.webp">
   <link rel="stylesheet" href="/style.css?v=120">
-  <script type="module" src="/app.js?v=121"></script>
+  <script type="module" src="/app.js?v=131"></script>
 </head>
 <body>
 <svg class="icons" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -35,18 +35,18 @@
       <div class="left">
         <h2><span class="step">1</span>Dados pessoais</h2>
         <div class="fields">
-          <label>Seu e-mail<input id="email" type="email" autocomplete="email" placeholder="Digite seu e-mail" maxlength="254" required disabled></label>
-          <label>Confirme seu e-mail<input id="confirm" type="email" autocomplete="off" placeholder="Digite novamente seu e-mail" maxlength="254" required disabled></label>
-          <label>Nome completo<input id="name" autocomplete="name" placeholder="Digite seu nome completo" maxlength="120" required disabled></label>
-          <label>CPF/CNPJ<input id="document" inputmode="numeric" autocomplete="off" placeholder="Digite seu CPF ou CNPJ" maxlength="18" required disabled></label>
-          <label>Celular<span class="phone"><span>🇧🇷 +55</span><input id="phone" type="tel" autocomplete="tel-national" placeholder="(00) 00000-0000" maxlength="20" required disabled></span></label>
+          <label>Seu e-mail<input id="email" type="email" autocomplete="email" placeholder="Digite seu e-mail" maxlength="254" required></label>
+          <label>Confirme seu e-mail<input id="confirm" type="email" autocomplete="off" placeholder="Digite novamente seu e-mail" maxlength="254" required></label>
+          <label>Nome completo<input id="name" autocomplete="name" placeholder="Digite seu nome completo" maxlength="120" required></label>
+          <label><span id="doc-label">CPF</span><input id="document" inputmode="numeric" autocomplete="off" placeholder="Digite seu CPF" maxlength="18" required></label>
+          <label>Celular<span class="phone"><span>🇧🇷 +55</span><input id="phone" type="tel" autocomplete="tel-national" placeholder="(00) 00000-0000" maxlength="20" required></span></label>
         </div>
         <h2><span class="step">2</span>Forma de pagamento</h2>
         <div class="method">
           <svg class="icon"><use href="#pix"/></svg><div><b>Pix</b><p>QR Code ou Pix Copia e Cola</p></div>
           <svg class="icon chosen" aria-label="Selecionado"><use href="#check"/></svg>
         </div>
-        <p class="explain">Ao clicar em GERAR PIX, você receberá o código Pix da AnubisPay para pagar pelo aplicativo do seu banco.</p>
+        <p class="explain">Ao clicar em GERAR PIX, você receberá o código Pix para pagar pelo aplicativo do seu banco.</p>
       </div>
       <div class="right">
         <h2><svg class="icon"><use href="#bag"/></svg>Aproveite e compre junto</h2>
@@ -54,19 +54,19 @@
           <img src="/assets/stiper.png" width="72" height="72" alt="">
           <span><b>Entendendo o Stiper</b><small>Potencialize seus resultados com STIPER</small>
           <span class="value" id="price-stiper">R$ 50,75</span></span>
-          <span class="add"><input type="checkbox" disabled value="stiper"><span>Adicionar produto</span></span>
+          <span class="add"><input type="checkbox" value="stiper"><span>Adicionar produto</span></span>
         </label>
         <label class="bump">
           <img src="/assets/pontos.png" width="72" height="72" alt="">
           <span><b>Entendendo os Pontos</b><small>Especialização em Pontos Auriculares</small>
           <span class="value" id="price-pontos">R$ 115,75</span></span>
-          <span class="add"><input type="checkbox" disabled value="pontos"><span>Adicionar produto</span></span>
+          <span class="add"><input type="checkbox" value="pontos"><span>Adicionar produto</span></span>
         </label>
         <h2 class="summary">Detalhes da compra</h2>
         <div id="rows"></div>
         <div class="total" aria-live="polite">Total via Pix <strong id="total">R$ 295,62</strong></div>
-        <button id="buy" aria-describedby="error" disabled><svg class="icon"><use href="#lock"/></svg><span>GERAR PIX</span></button>
-        <p class="secure"><svg class="icon"><use href="#shield"/></svg>Pagamento via Pix processado pela AnubisPay</p>
+        <button type="submit" id="buy" aria-describedby="error"><svg class="icon"><use href="#lock"/></svg><span>GERAR PIX</span></button>
+        <p class="secure"><svg class="icon"><use href="#shield"/></svg>Pagamento via Pix processado pela <span id="processor">plataforma de pagamento</span></p>
         <p id="error" role="alert"></p>
       </div>
     </form>
@@ -101,8 +101,8 @@
 </dialog>
 <dialog id="policy" aria-labelledby="policy-title">
   <h2 id="policy-title">Privacidade</h2>
-  <p>Roselaine Aparecida de Oliveira Ltda usa seu nome, CPF ou CNPJ, celular e e-mail para identificar o pedido e processar o Pix com a AnubisPay.</p>
-  <p>Esta aba guarda o Pix e uma referência do pedido para consultar a confirmação do pagamento enquanto a página estiver aberta. O registro de eventos, quando ativo, guarda os identificadores do pedido, produtos, valor e situação por até 90 dias. Os registros da AnubisPay seguem as regras do serviço.</p>
+  <p>Roselaine Aparecida de Oliveira Ltda usa seu nome, CPF ou CNPJ, celular e e-mail para identificar o pedido e processar o Pix com a Nexum Pay ou a AnubisPay.</p>
+  <p>Esta aba guarda o Pix e uma referência do pedido para consultar a confirmação do pagamento enquanto a página estiver aberta. O registro de eventos, quando ativo, guarda os identificadores do pedido, produtos, valor e situação por até 90 dias. Os registros do provedor seguem as regras do serviço.</p>
   <p>Para solicitar acesso, correção ou exclusão de dados, escreva para <a href="mailto:contato@roselaineoliveira.com.br">contato@roselaineoliveira.com.br</a>.</p>
   <form method="dialog"><button>Fechar</button></form>
 </dialog>

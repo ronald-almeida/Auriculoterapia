@@ -1,32 +1,34 @@
-# Entendendo Auriculoterapia — Pix 1.2.1
+# Checkout Pix • Nexum Pay e AnubisPay
 
-O curso custa R$ 295,62 via Pix. Os adicionais custam R$ 50,75 (Stiper) e R$ 115,75 (Pontos). O servidor calcula o total com base no catálogo.
+## Publicação na Vercel
 
-## Publicar pelo GitHub e pela Vercel
+1. No painel Nexum Pay, abra Integração → Gerar credencial. Use a credencial fixa da API e o Chat ID da mesma conta. O token do bot é diferente.
+2. Em Vercel → Settings → Environment Variables → Production, configure as variáveis abaixo. Guarde as credenciais exclusivamente no servidor. Não envie arquivos com segredos ao GitHub.
+3. Extraia o ZIP na raiz do repositório do checkout, mantendo api, lib, public, tests e package.json no mesmo nível. Publique o conjunto completo pelo GitHub. Na Vercel use Other e Node.js 24.x. Se alterar variáveis depois, faça Redeploy.
+4. Confira a página e abra o caminho `/api/pix` no domínio publicado. Com Nexum configurada, ele indica `{"mode":"live","provider":"nexum"}`. Isso verifica a presença das configurações. A validade da credencial e os limites da conta só podem ser conferidos com o provedor.
 
-1. Extraia o ZIP e atualize o repositório com o conteúdo completo. Na raiz do projeto devem ficar `vercel.json`, `package.json`, `package-lock.json` e as pastas `public`, `api`, `lib` e `tests`. O HTML e a API precisam ser publicados juntos.
-2. Selecione essa raiz na Vercel. Use o preset Other e o Node.js 24.x. O arquivo `vercel.json` configura a compilação e a saída em `public`.
-3. Em Settings → Environment Variables, confirme no ambiente Production que `PIX_MODE` vale `live` e que `ANUBIS_PRIVATE_KEY` contém a chave privada da AnubisPay com permissão para emitir e consultar cobranças. Use o valor puro, sem aspas e sem o prefixo Bearer. Guarde a chave apenas no servidor. Nunca envie chaves no chat nem no GitHub.
-4. Publique em Production e confira se o domínio em Settings → Domains está associado ao projeto. Se a Vercel responder 404 DEPLOYMENT_NOT_FOUND, confira o endereço e a implantação ativa em Deployments. O erro ocorre antes da execução do Pix.
-5. Abra a loja. A página desta versão carrega `app.js?v=121`. Abrir `/api/pix` no mesmo domínio deve retornar `{"mode":"live"}`. Isso verifica a configuração local sem emitir cobranças. Somente uma operação aceita pela AnubisPay confirma as permissões da chave.
+| Variável | Valor |
+|---|---|
+| PIX_MODE | live |
+| PIX_PROVIDER | nexum |
+| NEXUM_CHAT_ID | Chat ID da conta Nexum |
+| NEXUM_API_CREDENTIAL | Credencial fixa, sem Bearer e sem aspas |
+| ANUBIS_PRIVATE_KEY | Mantenha a chave anterior para consultar cobranças da AnubisPay |
 
-A emissão e a consulta funcionam sem configurar o endereço da loja, uma URL de retorno, webhook ou banco de dados.
+## Fluxo de pagamento
 
-## Pagamento
+O servidor calcula R$ 295,62 mais R$ 50,75 por Stiper e R$ 115,75 por Pontos. O botão GERAR PIX envia à Nexum o nome sem acentos, CPF, e-mail, valor e referência única. A integração Nexum aceita somente CPF. O celular não é transmitido à Nexum. A referência do pedido também é a chave de idempotência. O servidor usa a origem de API indicada pela documentação da Nexum. Não é preciso informar o domínio da loja ou cadastrar webhook para essa tela.
 
-- O botão GERAR PIX cria o pedido. Não há bloqueio por CPF ou e-mail. Repetições da mesma tentativa usam a mesma chave de idempotência para evitar cobranças acidentais.
-- Quando há um Pix Copia e Cola, o servidor gera a imagem do QR Code localmente. Se receber uma imagem PNG incorporada ou um link de imagem HTTPS da API da AnubisPay, exibe a imagem. Se o código demorar, o checkout consulta a mesma cobrança sem emitir outra.
-- Não há contagem regressiva nem prazo definido pela loja. Uma data passada não apaga o código. A AnubisPay ainda pode encerrar a cobrança. Se indicar cancelamento, recusa ou expiração, feche a janela para voltar ao formulário. Confira se houve débito antes de repetir.
-- A consulta automática continua com a página aberta, mesmo após fechar a janela do Pix. A aba guarda os dados da cobrança em sessionStorage quando disponível. Use VER MEU PIX para reabrir. A consulta é retomada ao voltar do aplicativo do banco. Fechar a aba pode apagar o registro.
-- Depois que a AnubisPay confirma o pedido e o servidor confere identificadores, valor, moeda e método de pagamento, a tela mostra “Pagamento confirmado!”. A matrícula e a entrega do curso são separadas. Para liberar acesso, verifique a transação no painel da AnubisPay.
-- Pedidos antigos sem referência assinada precisam de conferência no painel. Oriente o comprador a não pagar duas vezes.
+O servidor gera a imagem com o Pix Copia e Cola recebido ou usa o PNG da resposta. O checkout não define validade local. O provedor pode encerrar uma cobrança. A aba guarda em sessionStorage o código e a referência assinada. Com a página aberta, o checkout consulta o pagamento automaticamente, mesmo se a janela do Pix estiver fechada. Para Nexum há pelo menos 30 segundos entre consultas normais da aba. Um HTTP 429 faz a aba aguardar o Retry-After. A confirmação na tela não efetua matrícula nem entrega de curso. Confira o recebimento no painel antes de liberar acesso.
 
-## Diagnóstico e testes
+Se a Nexum retornar uma cobrança sem código, confira a transação no painel antes de repetir. A resposta documentada da consulta de status não garante o reenvio do código. Nos Logs da Vercel, pesquise pix_code_missing ou pix_error pela referência, sem compartilhar segredos ou dados do comprador. Em caso de falha de autenticação, confira as duas variáveis Nexum, a situação da conta e a origem autorizada com o provedor.
 
-Em Logs na Vercel, filtre por `/api/pix` e pela referência informada na tela. O evento `pix_error` indica a etapa e o tipo de falha. O evento `pix_code_missing` indica que a consulta não encontrou um código utilizável. Em `reason`, EMPTY indica que o registro foi localizado sem código reconhecido, NOT_LISTED indica ausência entre as últimas 100 pendentes e INCONSISTENT indica uma divergência. O botão Consultar este Pix novamente consulta a mesma transação. Não compartilhe a chave, o código Pix ou os dados pessoais do comprador. Consulte a [documentação da AnubisPay](https://docs.anubispay.net) para verificar as regras da conta.
+## Voltar à AnubisPay
 
-Para testar localmente, rode `npm ci` e `npm run build`. Os testes simulam o provedor. O comando `npm run dev` inicia o site em http://localhost:3000. Sem configuração, o Pix fica indisponível. Usar as credenciais reais no ambiente local pode gerar cobranças reais.
+Defina PIX_PROVIDER como anubis, confira ANUBIS_PRIVATE_KEY e faça Redeploy. Preserve as duas credenciais da Nexum enquanto houver pedidos dela em aberto. Cada consulta usa o provedor da cobrança original. A troca é manual para evitar emissão simultânea nos dois provedores. Um Pix antigo da AnubisPay não se converte em Pix da Nexum. O botão VER MEU PIX retoma o pedido da aba. Antes de iniciar um novo pedido, verifique se o anterior foi encerrado sem débito.
 
-## Compatibilidade
+## Referências e testes
 
-A chave `ANUBIS_PREVIOUS_PRIVATE_KEY` é opcional durante a troca de credenciais. O receptor de webhooks antigos em `/api/webhook` só registra eventos se o armazenamento Upstash estiver configurado. Ele verifica a assinatura HMAC-SHA256 do cabeçalho `X-Webhook-Signature` e consulta a transação antes de registrar o evento. As novas cobranças não enviam endereço de webhook e a tela consulta a API diretamente pelo servidor da loja.
+- [Nexum Pay](https://app.botnexumpay.com/api/index.html) e cópia de consulta em docs/nexum-referencia.txt. Na cópia, exemplos de e-mail podem aparecer mascarados.
+- [AnubisPay](https://docs.anubispay.net) e backup em docs/anubis-openapi.json. O arquivo docs/anubis-1.2.1.md descreve apenas a versão anterior.
+- Rode `npm ci` e `npm run build` para testar com APIs simuladas. Use `npm run dev` para abrir localmente. O modelo .env.example vem com emissão desligada. Credenciais reais em modo live podem gerar cobranças reais.

@@ -1,0 +1,2184 @@
+{
+    "openapi": "3.1.0",
+    "info": {
+        "title": "AnubisPay API",
+        "description": "Use a API pública da Anúbis Pay para criar cobranças Pix, solicitar saques e acompanhar cada operação pelo identificador retornado.\n\n## Como usar os exemplos de teste\n\n1. Defina **ANUBIS_TEST_BASE_URL** no terminal com a URL do seu ambiente de teste, incluindo **/v1**, e **ANUBIS_TEST_API_KEY** com uma chave desse ambiente. Os comandos usam sintaxe Bash.\n\n2. Substitua os dados fictícios por dados de teste aceitos no seu ambiente. Nos exemplos que consultam um ID, defina **ANUBIS_TEST_TRANSACTION_ID** ou **ANUBIS_TEST_WITHDRAWAL_ID** com o **data.id** retornado pela criação.\n\n3. Execute o comando no seu ambiente e compare o status HTTP e o JSON com os exemplos de resposta de cada operação.\n\nO servidor listado nesta especificação identifica a API pública. Os comandos de teste usam exclusivamente a URL que você configurar.",
+        "version": "1.8.0",
+        "contact": {
+            "name": "Suporte AnubisPay",
+            "email": "support@anubispay.net",
+            "url": "https://docs.anubispay.net"
+        }
+    },
+    "servers": [
+        {
+            "url": "https://api.anubispay.net/v1",
+            "description": "API pública Anúbis Pay"
+        }
+    ],
+    "tags": [
+        {
+            "name": "Cobranças",
+            "description": "Recebimento de pagamentos via PIX: criação de cobranças e consulta de transações."
+        },
+        {
+            "name": "Saques",
+            "description": "Solicitação e acompanhamento de saques (transferências) via PIX."
+        },
+        {
+            "name": "Conta",
+            "description": "Dados da conta autenticada: empresa e saldo."
+        }
+    ],
+    "security": [
+        {
+            "ApiKeyAuth": []
+        }
+    ],
+    "paths": {
+        "/payments/transactions": {
+            "get": {
+                "tags": [
+                    "Cobranças"
+                ],
+                "summary": "Listar transações",
+                "parameters": [
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Filtra pelo status da transação. A API normaliza o valor para minúsculas.",
+                        "example": "approved"
+                    },
+                    {
+                        "name": "type",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Filtra pelo tipo da transação. Use **charge** para cobranças.",
+                        "example": "charge"
+                    },
+                    {
+                        "name": "startDate",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "Primeira data de criação incluída no resultado, em AAAA-MM-DD.",
+                        "example": "2026-01-01"
+                    },
+                    {
+                        "name": "endDate",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "Última data de criação incluída no resultado, em AAAA-MM-DD.",
+                        "example": "2026-01-31"
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 1
+                        },
+                        "description": "Número da página, começando em 1.",
+                        "example": 1
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100,
+                            "default": 10
+                        },
+                        "description": "Quantidade de registros por página. O máximo é 100.",
+                        "example": 10
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Lista de transações",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/Transaction"
+                                            }
+                                        },
+                                        "pagination": {
+                                            "$ref": "#/components/schemas/Pagination"
+                                        }
+                                    }
+                                },
+                                "examples": {
+                                    "found": {
+                                        "summary": "Cobrança encontrada",
+                                        "value": {
+                                            "success": true,
+                                            "data": [
+                                                {
+                                                    "id": "txn_exemplo",
+                                                    "type": "CHARGE",
+                                                    "status": "APPROVED",
+                                                    "amount": 100,
+                                                    "currency": "BRL",
+                                                    "pixKey": "cliente@example.com",
+                                                    "pixKeyType": "EMAIL",
+                                                    "description": "Pedido de teste",
+                                                    "customerName": "Cliente de Teste",
+                                                    "customerEmail": "cliente@example.com",
+                                                    "customerDocument": "<CPF_DE_TESTE>",
+                                                    "customerPhone": "5511000000000",
+                                                    "feeAmount": 2.5,
+                                                    "netAmount": 97.5,
+                                                    "metadata": {
+                                                        "order_id": "PEDIDO-TESTE-001"
+                                                    },
+                                                    "createdAt": "2026-01-15 14:30:00",
+                                                    "paidAt": "2026-01-15 14:35:00",
+                                                    "updatedAt": "2026-01-15 14:35:00",
+                                                    "qrCode": "000201...CODIGO_PIX_DE_EXEMPLO"
+                                                }
+                                            ],
+                                            "pagination": {
+                                                "page": 1,
+                                                "limit": 10,
+                                                "total": 1,
+                                                "totalPages": 1
+                                            }
+                                        }
+                                    },
+                                    "empty": {
+                                        "summary": "Nenhuma transação encontrada",
+                                        "value": {
+                                            "success": true,
+                                            "data": [],
+                                            "pagination": {
+                                                "page": 1,
+                                                "limit": 10,
+                                                "total": 0,
+                                                "totalPages": 0
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    }
+                },
+                "operationId": "listTransactions",
+                "description": "Lista as transações da conta associada à chave da API, da mais recente para a mais antiga. Os filtros de status, tipo e data podem ser combinados. O período considera a data de criação e inclui as duas extremidades.\n\nQuando nenhum registro corresponde à busca, a API retorna **200** com **data** vazio e o objeto **pagination**.",
+                "x-scalar-examples": [
+                    {
+                        "lang": "bash",
+                        "label": "cURL de teste",
+                        "source": "curl --silent --show-error --include --request GET \\\n  \"${ANUBIS_TEST_BASE_URL:?Defina a URL de teste com /v1}/payments/transactions?status=approved&type=charge&startDate=2026-01-01&endDate=2026-01-31&page=1&limit=10\" \\\n  --header 'Accept: application/json' \\\n  --header \"X-API-Key: ${ANUBIS_TEST_API_KEY:?Defina a chave de teste}\""
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "Cobranças"
+                ],
+                "summary": "Criar cobrança Pix",
+                "description": "Cria uma cobrança e retorna **201** com **data.id** e o status inicial **PENDING**. Quando o QR Code estiver disponível, exiba **data.pix.qrCode.image** ou ofereça **data.pix.qrCode.emv** para Pix Copia e Cola.\n\nUse **data.id** para consultar a cobrança e confirme o status antes de liberar o pedido. Se a conexão cair após o envio, verifique se a solicitação foi registrada antes de reenviar.\n\nPara dividir o valor líquido com outra conta ativa da Anúbis Pay, envie **splitUser** com o e-mail do beneficiário e **splitTax** com a porcentagem.\n\nPara receber atualizações desta cobrança Pix, envie webhookUrl com uma URL HTTPS pública, use uma chave privada com permissão de escrita e inclua Idempotency-Key.\n\n**Valor:** envie **amount** em reais com no máximo duas casas decimais.\n\n**Ticket máximo:** a conta pode ter um valor máximo por cobrança. Acima dele a API responde **400** com a mensagem do limite atingido, por exemplo *Valor acima do limite por transação da nominal Exemplo: o máximo definido para ela é R$ 500,00.* ou *Valor acima do limite por transação da adquirente: o máximo definido para ela é R$ 1.000,00.* Nenhuma cobrança é criada nesse caso.\n\n**Idempotência:** com **Idempotency-Key**, repetir a mesma requisição com a mesma chave devolve **201** com o corpo original, sem criar outra cobrança. A mesma chave com outro corpo devolve **409**. A chave vale por chave de API.",
+                "operationId": "createPixTransaction",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PostPixTransactionRequest"
+                            },
+                            "examples": {
+                                "basic": {
+                                    "summary": "Cobrança Pix",
+                                    "value": {
+                                        "amount": 100,
+                                        "customerName": "Cliente de Teste",
+                                        "customerEmail": "cliente@example.com",
+                                        "customerPhone": "5511000000000",
+                                        "customerDocument": "<CPF_DE_TESTE>",
+                                        "customerDocumentType": "cpf",
+                                        "description": "Pedido de teste",
+                                        "metadata": {
+                                            "order_id": "PEDIDO-TESTE-001"
+                                        }
+                                    }
+                                },
+                                "withSplit": {
+                                    "summary": "Cobrança Pix com split",
+                                    "value": {
+                                        "amount": 100,
+                                        "customerName": "Cliente de Teste",
+                                        "customerEmail": "cliente@example.com",
+                                        "customerPhone": "5511000000000",
+                                        "customerDocument": "<CPF_DE_TESTE>",
+                                        "customerDocumentType": "cpf",
+                                        "description": "Pedido de teste",
+                                        "metadata": {
+                                            "order_id": "PEDIDO-TESTE-001"
+                                        },
+                                        "splitUser": "parceiro@example.com",
+                                        "splitTax": 30
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "description": "Informe o valor em reais e os dados do pagador. O documento precisa ser um CPF ou CNPJ aceito pelo ambiente de teste. Envie **customerDocumentType** como **cnpj** para documentos de empresa."
+                },
+                "responses": {
+                    "201": {
+                        "description": "Cobrança criada",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "data": {
+                                            "$ref": "#/components/schemas/CreatedCharge"
+                                        }
+                                    }
+                                },
+                                "examples": {
+                                    "basic": {
+                                        "summary": "Cobrança pendente",
+                                        "value": {
+                                            "success": true,
+                                            "data": {
+                                                "id": "txn_exemplo",
+                                                "external_id": null,
+                                                "referenceCode": "REF123456",
+                                                "status": "PENDING",
+                                                "amount": 100,
+                                                "currency": "BRL",
+                                                "paymentMethod": "pix",
+                                                "customerName": "Cliente de Teste",
+                                                "customerEmail": "cliente@example.com",
+                                                "feeDetails": {
+                                                    "totalFee": 2.5,
+                                                    "calculationType": "percentage",
+                                                    "feeBreakdown": []
+                                                },
+                                                "netAmount": 97.5,
+                                                "pix": {
+                                                    "qrCode": {
+                                                        "emv": "000201...CODIGO_PIX_DE_EXEMPLO",
+                                                        "image": "https://example.com/qr-code.png"
+                                                    },
+                                                    "createdAt": "2026-01-15T14:30:00Z",
+                                                    "expirationDate": "2026-01-15T16:30:00Z"
+                                                },
+                                                "metadata": {
+                                                    "order_id": "PEDIDO-TESTE-001"
+                                                },
+                                                "message": "Transação criada com sucesso"
+                                            }
+                                        }
+                                    },
+                                    "withSplit": {
+                                        "summary": "Cobrança pendente com split",
+                                        "value": {
+                                            "success": true,
+                                            "data": {
+                                                "id": "txn_exemplo",
+                                                "external_id": null,
+                                                "referenceCode": "REF123456",
+                                                "status": "PENDING",
+                                                "amount": 100,
+                                                "currency": "BRL",
+                                                "paymentMethod": "pix",
+                                                "customerName": "Cliente de Teste",
+                                                "customerEmail": "cliente@example.com",
+                                                "feeDetails": {
+                                                    "totalFee": 2.5,
+                                                    "calculationType": "percentage",
+                                                    "feeBreakdown": []
+                                                },
+                                                "netAmount": 97.5,
+                                                "pix": {
+                                                    "qrCode": {
+                                                        "emv": "000201...CODIGO_PIX_DE_EXEMPLO",
+                                                        "image": "https://example.com/qr-code.png"
+                                                    },
+                                                    "createdAt": "2026-01-15T14:30:00Z",
+                                                    "expirationDate": "2026-01-15T16:30:00Z"
+                                                },
+                                                "metadata": {
+                                                    "order_id": "PEDIDO-TESTE-001"
+                                                },
+                                                "splitUser": "parceiro@example.com",
+                                                "splitTax": 30,
+                                                "message": "Transação criada com sucesso"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Requisição inválida, valor líquido abaixo de R$ 0,01 após as taxas ou valor acima do ticket máximo.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                },
+                                "examples": {
+                                    "invalidAmount": {
+                                        "summary": "Valor inválido",
+                                        "value": {
+                                            "error": true,
+                                            "message": "O campo amount é obrigatório e deve ser maior que zero"
+                                        }
+                                    },
+                                    "maxTicket": {
+                                        "summary": "Acima do ticket máximo",
+                                        "value": {
+                                            "error": true,
+                                            "message": "Valor acima do limite por transação da nominal Exemplo: o máximo definido para ela é R$ 500,00."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "409": {
+                        "description": "A Idempotency-Key já foi usada com outro corpo, ou a criação com essa chave ainda está em andamento. Consulte a cobrança antes de tentar de novo."
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/InternalServerError"
+                    },
+                    "502": {
+                        "description": "A adquirente não confirmou o resultado. A cobrança fica pendente de conciliação: não reenvie com outra Idempotency-Key antes de consultar.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                },
+                                "example": {
+                                    "error": true,
+                                    "message": "Resultado da cobrança pendente de conciliação."
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Cobranças temporariamente indisponíveis para a conta. Tente novamente mais tarde.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                },
+                                "example": {
+                                    "error": true,
+                                    "message": "Conta da adquirente indisponível para esta operação."
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-scalar-examples": [
+                    {
+                        "lang": "bash",
+                        "label": "cURL de teste",
+                        "example": "basic",
+                        "contentType": "application/json",
+                        "source": "curl --silent --show-error --include --request POST \\\n  \"${ANUBIS_TEST_BASE_URL:?Defina a URL de teste com /v1}/payments/transactions\" \\\n  --header 'Accept: application/json' \\\n  --header \"X-API-Key: ${ANUBIS_TEST_API_KEY:?Defina a chave de teste}\" \\\n  --header 'Content-Type: application/json' \\\n  --data '{\n  \"amount\": 100,\n  \"customerName\": \"Cliente de Teste\",\n  \"customerEmail\": \"cliente@example.com\",\n  \"customerPhone\": \"5511000000000\",\n  \"customerDocument\": \"<CPF_DE_TESTE>\",\n  \"customerDocumentType\": \"cpf\",\n  \"description\": \"Pedido de teste\",\n  \"metadata\": {\n    \"order_id\": \"PEDIDO-TESTE-001\"\n  }\n}'"
+                    },
+                    {
+                        "lang": "bash",
+                        "label": "cURL de teste",
+                        "example": "withSplit",
+                        "contentType": "application/json",
+                        "source": "curl --silent --show-error --include --request POST \\\n  \"${ANUBIS_TEST_BASE_URL:?Defina a URL de teste com /v1}/payments/transactions\" \\\n  --header 'Accept: application/json' \\\n  --header \"X-API-Key: ${ANUBIS_TEST_API_KEY:?Defina a chave de teste}\" \\\n  --header 'Content-Type: application/json' \\\n  --data '{\n  \"amount\": 100,\n  \"customerName\": \"Cliente de Teste\",\n  \"customerEmail\": \"cliente@example.com\",\n  \"customerPhone\": \"5511000000000\",\n  \"customerDocument\": \"<CPF_DE_TESTE>\",\n  \"customerDocumentType\": \"cpf\",\n  \"description\": \"Pedido de teste\",\n  \"metadata\": {\n    \"order_id\": \"PEDIDO-TESTE-001\"\n  },\n  \"splitUser\": \"parceiro@example.com\",\n  \"splitTax\": 30\n}'"
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9_.:-]{1,128}$",
+                            "maxLength": 128
+                        },
+                        "description": "Obrigatório com webhookUrl e recomendado nas demais criações. Até 128 caracteres entre letras, números, _ . : e -. Reuse somente para repetir a mesma criação."
+                    }
+                ]
+            }
+        },
+        "/payments/transactions/{id}": {
+            "get": {
+                "tags": [
+                    "Cobranças"
+                ],
+                "summary": "Consultar transação por ID",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "ID da transação retornado na criação",
+                        "example": "txn_exemplo"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Transação encontrada",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "data": {
+                                            "$ref": "#/components/schemas/ChargeDetails"
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "success": true,
+                                    "data": {
+                                        "id": "txn_exemplo",
+                                        "external_id": null,
+                                        "referenceCode": "REF123456",
+                                        "status": "APPROVED",
+                                        "amount": 100,
+                                        "currency": "BRL",
+                                        "paymentMethod": "pix",
+                                        "customerName": "Cliente de Teste",
+                                        "customerEmail": "cliente@example.com",
+                                        "feeDetails": {
+                                            "totalFee": 2.5,
+                                            "calculationType": "percentage",
+                                            "feeBreakdown": []
+                                        },
+                                        "netAmount": 97.5,
+                                        "pix": {
+                                            "qrCode": {
+                                                "emv": "000201...CODIGO_PIX_DE_EXEMPLO",
+                                                "image": "https://example.com/qr-code.png"
+                                            },
+                                            "createdAt": "2026-01-15 14:30:00",
+                                            "expirationDate": null
+                                        },
+                                        "metadata": {
+                                            "order_id": "PEDIDO-TESTE-001"
+                                        },
+                                        "createdAt": "2026-01-15 14:30:00",
+                                        "paidAt": "2026-01-15 14:35:00",
+                                        "updatedAt": "2026-01-15 14:35:00"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "description": "Transação não encontrada",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": false
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "success": false,
+                                    "message": "Transação não encontrada"
+                                }
+                            }
+                        }
+                    }
+                },
+                "operationId": "getTransaction",
+                "description": "Consulta uma transação da conta autenticada pelo **data.id** retornado na criação. Use esta operação para conferir o status antes de concluir o pedido. O campo **paidAt** pode ser nulo enquanto a cobrança aguarda pagamento. Se o ID não estiver disponível para essa conta, a API retorna **404**.",
+                "x-scalar-examples": [
+                    {
+                        "lang": "bash",
+                        "label": "cURL de teste",
+                        "source": "curl --silent --show-error --include --request GET \\\n  \"${ANUBIS_TEST_BASE_URL:?Defina a URL de teste com /v1}/payments/transactions/${ANUBIS_TEST_TRANSACTION_ID:?Defina o ID da transação de teste}\" \\\n  --header 'Accept: application/json' \\\n  --header \"X-API-Key: ${ANUBIS_TEST_API_KEY:?Defina a chave de teste}\""
+                    }
+                ]
+            }
+        },
+        "/payments/withdrawals": {
+            "get": {
+                "tags": [
+                    "Saques"
+                ],
+                "summary": "Listar saques",
+                "parameters": [
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 1
+                        },
+                        "description": "Número da página, começando em 1.",
+                        "example": 1
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100,
+                            "default": 20
+                        },
+                        "description": "Quantidade de registros por página. O máximo é 100.",
+                        "example": 20
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Lista de saques",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/Withdrawal"
+                                            }
+                                        },
+                                        "pagination": {
+                                            "$ref": "#/components/schemas/Pagination"
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "success": true,
+                                    "data": [
+                                        {
+                                            "id": "wd_exemplo",
+                                            "withdrawalId": "wd_exemplo",
+                                            "amount": 100,
+                                            "feeAmount": 2,
+                                            "netAmount": 98,
+                                            "status": "PENDING",
+                                            "pixKey": "recebedor@example.com",
+                                            "pixKeyType": "EMAIL",
+                                            "createdAt": "2026-01-15 15:00:00",
+                                            "updatedAt": "2026-01-15 15:00:00",
+                                            "processedAt": null
+                                        }
+                                    ],
+                                    "pagination": {
+                                        "page": 1,
+                                        "limit": 20,
+                                        "total": 1,
+                                        "totalPages": 1
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    }
+                },
+                "operationId": "listWithdrawals",
+                "description": "Lista os saques da conta autenticada, do mais recente para o mais antigo. Use **page** e **limit** para percorrer o histórico. Os valores **amount**, **feeAmount** e **netAmount** representam, respectivamente, o débito em saldo, a taxa e o valor líquido transferido.",
+                "x-scalar-examples": [
+                    {
+                        "lang": "bash",
+                        "label": "cURL de teste",
+                        "source": "curl --silent --show-error --include --request GET \\\n  \"${ANUBIS_TEST_BASE_URL:?Defina a URL de teste com /v1}/payments/withdrawals?page=1&limit=20\" \\\n  --header 'Accept: application/json' \\\n  --header \"X-API-Key: ${ANUBIS_TEST_API_KEY:?Defina a chave de teste}\""
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "Saques"
+                ],
+                "summary": "Solicitar saque Pix",
+                "description": "Solicita um saque para a chave Pix informada. **Exige a chave privada**: a chave pública é recusada com **401**. A conta precisa estar habilitada para saques e ter saldo disponível para o débito. A API valida a chave Pix e os limites da conta (mínimo e máximo por saque, limites diário e mensal) antes de aceitar a solicitação.\n\nO **201** indica que o saque foi registrado com status **PENDING**. Acompanhe o processamento com **data.id**.\n\n**Idempotência:** envie **Idempotency-Key** para poder repetir a solicitação com segurança. Repetir a mesma requisição com a mesma chave devolve **201** com o corpo original, sem novo débito; a mesma chave com outro corpo devolve **409**. Sem a chave, se a conexão cair após o envio, consulte os saques recentes antes de repetir.\n\nNo modo **subtract_from_amount**, a taxa é descontada do valor solicitado. No modo **add_fee_to_debit**, a taxa é somada ao débito e o destinatário recebe o valor solicitado.",
+                "operationId": "createWithdrawal",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "amount",
+                                    "pixKey"
+                                ],
+                                "properties": {
+                                    "amount": {
+                                        "type": "number",
+                                        "format": "float",
+                                        "description": "Valor solicitado em reais (BRL). O mínimo depende das regras da conta.",
+                                        "example": 100
+                                    },
+                                    "pixKey": {
+                                        "type": "string",
+                                        "example": "teste@example.com",
+                                        "description": "Chave Pix de destino. Use uma chave provisionada no ambiente de teste ao executar o exemplo."
+                                    },
+                                    "pixKeyType": {
+                                        "type": "string",
+                                        "enum": [
+                                            "CPF",
+                                            "CNPJ",
+                                            "EMAIL",
+                                            "PHONE",
+                                            "RANDOM"
+                                        ],
+                                        "example": "EMAIL",
+                                        "description": "O gateway tenta inferir o tipo quando o campo é omitido."
+                                    },
+                                    "description": {
+                                        "type": "string",
+                                        "example": "Saque para conta pessoal"
+                                    }
+                                }
+                            },
+                            "examples": {
+                                "byEmail": {
+                                    "summary": "Saque para chave de e-mail",
+                                    "value": {
+                                        "amount": 100,
+                                        "pixKey": "recebedor@example.com",
+                                        "pixKeyType": "EMAIL",
+                                        "description": "Saque de teste"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "description": "Envie o valor solicitado em reais e a chave de destino. Informe **pixKeyType** para evitar ambiguidades na identificação do tipo de chave."
+                },
+                "responses": {
+                    "201": {
+                        "description": "Saque solicitado",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "data": {
+                                            "$ref": "#/components/schemas/CreatedWithdrawal"
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "success": true,
+                                    "message": "Saque solicitado com sucesso",
+                                    "data": {
+                                        "id": "wd_exemplo",
+                                        "transactionId": "txn_saque_exemplo",
+                                        "requestedAmount": 100,
+                                        "fee": 2,
+                                        "netAmount": 98,
+                                        "amount": 100,
+                                        "totalAmount": 100,
+                                        "withdrawalApiFeeMode": "subtract_from_amount",
+                                        "status": "PENDING",
+                                        "pixKey": "recebedor@example.com",
+                                        "pixKeyType": "EMAIL",
+                                        "description": "Saque de teste",
+                                        "createdAt": "2026-01-15T15:00:00Z"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "A solicitação foi recusada por dados inválidos, falta de saldo, valor fora do mínimo ou máximo por saque, ou limite diário ou mensal atingido.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Error"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "code": {
+                                                    "type": "integer"
+                                                }
+                                            }
+                                        }
+                                    ]
+                                },
+                                "example": {
+                                    "error": true,
+                                    "message": "Saldo insuficiente.",
+                                    "code": 400
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "description": "Saques indisponíveis para a conta, conta bloqueada ou chave sem permissão de escrita.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                },
+                                "example": {
+                                    "error": true,
+                                    "message": "Não foi possivel concluir essa ação. Tente novamente mais tarde.",
+                                    "code": 403
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "A Idempotency-Key já foi usada com outro corpo, ou a solicitação com essa chave ainda está em andamento.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                },
+                                "example": {
+                                    "error": true,
+                                    "message": "Identificador de tentativa já usado com outros dados.",
+                                    "code": 409
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Há uma solicitação idêntica recente ou saques pendentes no limite. Consulte os saques antes de tentar novamente.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Error"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "code": {
+                                                    "type": "integer"
+                                                }
+                                            }
+                                        }
+                                    ]
+                                },
+                                "example": {
+                                    "error": true,
+                                    "message": "Já existe uma solicitação de saque idêntica recente. Aguarde um minuto antes de tentar novamente.",
+                                    "code": 429
+                                }
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "A adquirente não confirmou o resultado. O saque fica pendente de conciliação: consulte antes de repetir.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                },
+                                "example": {
+                                    "error": true,
+                                    "message": "Resultado de saque pendente de conciliação.",
+                                    "code": 502
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-scalar-examples": [
+                    {
+                        "lang": "bash",
+                        "label": "cURL de teste",
+                        "example": "byEmail",
+                        "contentType": "application/json",
+                        "source": "curl --silent --show-error --include --request POST \\\n  \"${ANUBIS_TEST_BASE_URL:?Defina a URL de teste com /v1}/payments/withdrawals\" \\\n  --header 'Accept: application/json' \\\n  --header \"X-API-Key: ${ANUBIS_TEST_API_KEY:?Defina a chave de teste}\" \\\n  --header 'Content-Type: application/json' \\\n  --header 'Idempotency-Key: saque-teste-001' \\\n  --data '{\n  \"amount\": 100,\n  \"pixKey\": \"recebedor@example.com\",\n  \"pixKeyType\": \"EMAIL\",\n  \"description\": \"Saque de teste\"\n}'"
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9_.:-]{1,128}$",
+                            "maxLength": 128
+                        },
+                        "description": "Recomendado. Até 128 caracteres entre letras, números, _ . : e -. Reuse somente para repetir a mesma solicitação."
+                    }
+                ]
+            }
+        },
+        "/payments/withdrawals/{id}": {
+            "get": {
+                "tags": [
+                    "Saques"
+                ],
+                "summary": "Consultar saque por ID",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "ID do saque retornado na solicitação",
+                        "example": "wd_exemplo"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Saque encontrado",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "data": {
+                                            "$ref": "#/components/schemas/Withdrawal"
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "success": true,
+                                    "data": {
+                                        "id": "wd_exemplo",
+                                        "withdrawalId": "wd_exemplo",
+                                        "amount": 100,
+                                        "feeAmount": 2,
+                                        "netAmount": 98,
+                                        "status": "PENDING",
+                                        "pixKey": "recebedor@example.com",
+                                        "pixKeyType": "EMAIL",
+                                        "createdAt": "2026-01-15 15:00:00",
+                                        "updatedAt": "2026-01-15 15:00:00",
+                                        "processedAt": null
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "description": "Saque não encontrado",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": false
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "success": false,
+                                    "message": "Saque não encontrado"
+                                }
+                            }
+                        }
+                    }
+                },
+                "operationId": "getWithdrawal",
+                "description": "Consulta um saque da conta autenticada pelo **data.id** retornado na solicitação. Confira **status** e **processedAt** para acompanhar o processamento. A API retorna **404** quando nenhum saque da conta corresponde ao ID.",
+                "x-scalar-examples": [
+                    {
+                        "lang": "bash",
+                        "label": "cURL de teste",
+                        "source": "curl --silent --show-error --include --request GET \\\n  \"${ANUBIS_TEST_BASE_URL:?Defina a URL de teste com /v1}/payments/withdrawals/${ANUBIS_TEST_WITHDRAWAL_ID:?Defina o ID do saque de teste}\" \\\n  --header 'Accept: application/json' \\\n  --header \"X-API-Key: ${ANUBIS_TEST_API_KEY:?Defina a chave de teste}\""
+                    }
+                ]
+            }
+        },
+        "/payments/transactions/{id}/refund": {
+            "parameters": [
+                {
+                    "name": "id",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string"
+                    },
+                    "description": "data.id da cobrança original."
+                }
+            ],
+            "get": {
+                "tags": [
+                    "Cobranças"
+                ],
+                "summary": "Consultar estorno Pix",
+                "operationId": "getPixRefund",
+                "description": "Exige chave privada de produção com permissão de leitura. Retorna o último estado registrado do estorno da própria conta.",
+                "responses": {
+                    "200": {
+                        "description": "Estado do estorno",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PixRefundResult"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "description": "Cobrança ou estorno da conta não encontrado",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/InternalServerError"
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "Cobranças"
+                ],
+                "summary": "Solicitar estorno integral de Pix",
+                "operationId": "requestPixRefund",
+                "description": "Solicita devolução integral ao pagador original, para cobranças Pix elegíveis do provedor. Exige chave privada de produção e permissão de escrita. Envie corpo vazio ou um objeto JSON vazio. Acompanhe a devolução pelo GET desta rota. HTTP 200 com status FAILED indica que a devolução falhou.",
+                "parameters": [
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "schema": {
+                            "type": "string",
+                            "minLength": 8,
+                            "maxLength": 200
+                        },
+                        "required": true,
+                        "description": "Chave única por solicitação na conta. Use caracteres ASCII visíveis sem espaços. Reuse a mesma chave para a tentativa original."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Estado final, REFUNDED ou FAILED",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PixRefundResult"
+                                }
+                            }
+                        }
+                    },
+                    "202": {
+                        "description": "Aguardando confirmação, PENDING ou UNCERTAIN",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PixRefundResult"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "description": "Cobrança ou estorno da conta não encontrado",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflito de chave, estado, saldo ou associação da cobrança",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Cobrança ou adquirente sem suporte a esta operação de estorno",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/InternalServerError"
+                    },
+                    "503": {
+                        "description": "Operação temporariamente indisponível",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/company": {
+            "get": {
+                "tags": [
+                    "Conta"
+                ],
+                "summary": "Consultar empresa do seller",
+                "operationId": "getSellerCompany",
+                "description": "Identifica a empresa vinculada à chave privada. Exige permissão read ou full. A resposta usa Cache-Control: no-store.",
+                "responses": {
+                    "200": {
+                        "description": "Empresa da conta autenticada",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "success",
+                                        "data"
+                                    ],
+                                    "properties": {
+                                        "success": {
+                                            "const": true
+                                        },
+                                        "data": {
+                                            "type": "object",
+                                            "required": [
+                                                "id",
+                                                "companyName"
+                                            ],
+                                            "properties": {
+                                                "id": {
+                                                    "type": "integer",
+                                                    "minimum": 1,
+                                                    "description": "Identificador da conta do seller."
+                                                },
+                                                "companyName": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ],
+                                                    "description": "Nome de empresa cadastrado, quando informado."
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "success": true,
+                                    "data": {
+                                        "id": 123,
+                                        "companyName": "Seller Exemplo"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "description": "Conta indisponível"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/InternalServerError"
+                    },
+                    "503": {
+                        "description": "Serviço temporariamente indisponível"
+                    }
+                }
+            }
+        },
+        "/balance": {
+            "get": {
+                "tags": [
+                    "Conta"
+                ],
+                "summary": "Consultar saldo da conta",
+                "operationId": "getAccountBalance",
+                "description": "Retorna o saldo da conta dona da chave, o valor reservado por saques em andamento e o saldo disponível para novos saques. Exige a **chave privada** com permissão **read** ou **full**; a chave pública é recusada com **401**. A resposta usa Cache-Control: no-store.\n\nOs valores são strings decimais em reais com duas casas. O saque usa a mesma regra: o débito precisa caber em **available**.",
+                "x-scalar-examples": [
+                    {
+                        "lang": "bash",
+                        "label": "cURL de teste",
+                        "source": "curl --silent --show-error --include --request GET \\\n  \"${ANUBIS_TEST_BASE_URL:?Defina a URL de teste com /v1}/balance\" \\\n  --header 'Accept: application/json' \\\n  --header \"X-API-Key: ${ANUBIS_TEST_API_KEY:?Defina a chave de teste}\""
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Saldo da conta autenticada",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "success",
+                                        "data"
+                                    ],
+                                    "properties": {
+                                        "success": {
+                                            "const": true
+                                        },
+                                        "data": {
+                                            "$ref": "#/components/schemas/AccountBalance"
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "success": true,
+                                    "data": {
+                                        "currency": "BRL",
+                                        "balance": "135.68",
+                                        "reserved": "60.05",
+                                        "available": "75.63",
+                                        "pendingWithdrawals": 2
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "description": "Conta não encontrada ou inativa"
+                    },
+                    "405": {
+                        "description": "Método não permitido"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/InternalServerError"
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "securitySchemes": {
+            "ApiKeyAuth": {
+                "type": "apiKey",
+                "in": "header",
+                "name": "X-API-Key",
+                "description": "Chave privada da API, gerenciada no painel da Anúbis Pay. Use-a somente no seu backend. Operações que movimentam saldo (saque, estorno), webhookUrl e /company exigem a chave privada."
+            }
+        },
+        "schemas": {
+            "PostPixTransactionRequest": {
+                "type": "object",
+                "required": [
+                    "amount",
+                    "customerName",
+                    "customerEmail",
+                    "customerPhone",
+                    "customerDocument"
+                ],
+                "properties": {
+                    "amount": {
+                        "type": "number",
+                        "format": "float",
+                        "minimum": 0.01,
+                        "description": "Valor da transação em reais, com no máximo duas casas decimais. Pode estar sujeito ao ticket máximo da conta.",
+                        "example": 100
+                    },
+                    "customerName": {
+                        "type": "string",
+                        "description": "Nome do cliente",
+                        "example": "João Silva"
+                    },
+                    "customerEmail": {
+                        "type": "string",
+                        "format": "email",
+                        "description": "Email do cliente",
+                        "example": "joao@example.com"
+                    },
+                    "customerPhone": {
+                        "type": "string",
+                        "description": "Telefone do cliente (formato internacional)",
+                        "example": "5511999999999"
+                    },
+                    "customerDocument": {
+                        "type": "string",
+                        "description": "CPF ou CNPJ do cliente",
+                        "example": "<CPF_OU_CNPJ>"
+                    },
+                    "customerDocumentType": {
+                        "type": "string",
+                        "enum": [
+                            "cpf",
+                            "cnpj"
+                        ],
+                        "default": "cpf",
+                        "description": "Tipo de documento"
+                    },
+                    "description": {
+                        "type": "string",
+                        "description": "Descrição da transação",
+                        "example": "Pagamento de serviço"
+                    },
+                    "splitUser": {
+                        "type": "string",
+                        "format": "email",
+                        "description": "E-mail da conta Anúbis Pay que receberá parte do valor líquido. A conta precisa estar ativa e ser diferente da conta que cria a cobrança.",
+                        "example": "parceiro@example.com"
+                    },
+                    "splitTax": {
+                        "type": "number",
+                        "format": "float",
+                        "minimum": 0.01,
+                        "maximum": 100,
+                        "description": "Porcentagem da divisão sobre o valor líquido creditado (obrigatório se `splitUser` for informado)",
+                        "example": 30
+                    },
+                    "metadata": {
+                        "type": "object",
+                        "description": "Metadados adicionais (opcional)",
+                        "additionalProperties": true,
+                        "example": {
+                            "product_id": "123",
+                            "order_id": "ORD-456"
+                        }
+                    },
+                    "webhookUrl": {
+                        "type": "string",
+                        "format": "uri",
+                        "description": "Destino HTTPS público desta cobrança Pix. Independe do cadastro de webhooks no painel.",
+                        "example": "https://checkout.example.invalid/anubis/webhook",
+                        "maxLength": 2048
+                    }
+                }
+            },
+            "CreatedCharge": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "description": "ID da transação no gateway",
+                        "example": "txn_exemplo"
+                    },
+                    "external_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Identificador externo, quando disponível"
+                    },
+                    "referenceCode": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "status": {
+                        "type": "string",
+                        "example": "PENDING"
+                    },
+                    "amount": {
+                        "type": "number",
+                        "description": "Valor em reais (BRL)"
+                    },
+                    "currency": {
+                        "type": "string",
+                        "example": "BRL"
+                    },
+                    "paymentMethod": {
+                        "type": "string",
+                        "example": "pix"
+                    },
+                    "customerName": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "customerEmail": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "feeDetails": {
+                        "type": "object",
+                        "properties": {
+                            "totalFee": {
+                                "type": "number",
+                                "description": "Valor em reais (BRL)"
+                            },
+                            "calculationType": {
+                                "type": "string"
+                            },
+                            "feeBreakdown": {
+                                "type": [
+                                    "object",
+                                    "array"
+                                ]
+                            }
+                        }
+                    },
+                    "netAmount": {
+                        "type": "number",
+                        "description": "Valor líquido da cobrança após as taxas, em reais."
+                    },
+                    "pix": {
+                        "type": "object",
+                        "properties": {
+                            "qrCode": {
+                                "type": "object",
+                                "properties": {
+                                    "emv": {
+                                        "type": "string",
+                                        "description": "Código Pix Copia e Cola"
+                                    },
+                                    "image": {
+                                        "type": "string",
+                                        "format": "uri",
+                                        "description": "URL da imagem do QR Code"
+                                    }
+                                }
+                            },
+                            "createdAt": {
+                                "type": "string"
+                            },
+                            "expirationDate": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ],
+                                "description": "Data de expiração, quando disponível"
+                            }
+                        }
+                    },
+                    "metadata": {
+                        "type": [
+                            "object",
+                            "array"
+                        ]
+                    },
+                    "splitUser": {
+                        "type": "string",
+                        "format": "email"
+                    },
+                    "splitTax": {
+                        "type": "number"
+                    },
+                    "message": {
+                        "type": "string"
+                    }
+                }
+            },
+            "ChargeDetails": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "description": "ID da transação no gateway",
+                        "example": "txn_exemplo"
+                    },
+                    "external_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Identificador externo, quando disponível"
+                    },
+                    "referenceCode": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "status": {
+                        "type": "string",
+                        "example": "PENDING",
+                        "enum": [
+                            "PENDING",
+                            "APPROVED",
+                            "REJECTED",
+                            "CANCELLED",
+                            "REFUNDED",
+                            "DISPUTE",
+                            "DISPUTE_ACCEPTED"
+                        ]
+                    },
+                    "amount": {
+                        "type": "number",
+                        "description": "Valor em reais (BRL)"
+                    },
+                    "currency": {
+                        "type": "string",
+                        "example": "BRL"
+                    },
+                    "paymentMethod": {
+                        "type": "string",
+                        "example": "pix"
+                    },
+                    "customerName": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "customerEmail": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "feeDetails": {
+                        "type": "object",
+                        "properties": {
+                            "totalFee": {
+                                "type": "number",
+                                "description": "Valor em reais (BRL)"
+                            },
+                            "calculationType": {
+                                "type": "string"
+                            },
+                            "feeBreakdown": {
+                                "type": [
+                                    "object",
+                                    "array"
+                                ]
+                            }
+                        }
+                    },
+                    "netAmount": {
+                        "type": "number",
+                        "description": "Valor em reais (BRL)"
+                    },
+                    "pix": {
+                        "type": "object",
+                        "properties": {
+                            "qrCode": {
+                                "type": "object",
+                                "properties": {
+                                    "emv": {
+                                        "type": "string",
+                                        "description": "Código Pix Copia e Cola"
+                                    },
+                                    "image": {
+                                        "type": "string",
+                                        "format": "uri",
+                                        "description": "URL da imagem do QR Code"
+                                    }
+                                }
+                            },
+                            "createdAt": {
+                                "type": "string"
+                            },
+                            "expirationDate": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ],
+                                "description": "Data de expiração, quando disponível"
+                            }
+                        }
+                    },
+                    "metadata": {
+                        "type": [
+                            "object",
+                            "array"
+                        ]
+                    },
+                    "createdAt": {
+                        "type": "string"
+                    },
+                    "paidAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Data do pagamento quando registrada."
+                    },
+                    "updatedAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                }
+            },
+            "Transaction": {
+                "type": "object",
+                "description": "Transação em uma listagem paginada",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "description": "ID interno da transação",
+                        "example": "txn_690aaf8f9acbae5e44e465af817e5"
+                    },
+                    "type": {
+                        "type": "string",
+                        "description": "Tipo da transação",
+                        "example": "CHARGE"
+                    },
+                    "status": {
+                        "type": "string",
+                        "description": "Status da transação",
+                        "example": "APPROVED",
+                        "enum": [
+                            "PENDING",
+                            "APPROVED",
+                            "REJECTED",
+                            "CANCELLED",
+                            "REFUNDED",
+                            "DISPUTE",
+                            "DISPUTE_ACCEPTED"
+                        ]
+                    },
+                    "amount": {
+                        "type": "number",
+                        "format": "float",
+                        "description": "Valor da transação",
+                        "example": 100
+                    },
+                    "currency": {
+                        "type": "string",
+                        "example": "BRL"
+                    },
+                    "pixKey": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "E-mail do cliente"
+                    },
+                    "pixKeyType": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Tipo da chave PIX"
+                    },
+                    "description": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Descrição da transação"
+                    },
+                    "customerName": {
+                        "type": "string",
+                        "description": "Nome do cliente"
+                    },
+                    "customerEmail": {
+                        "type": "string",
+                        "description": "Email do cliente"
+                    },
+                    "customerDocument": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "CPF ou CNPJ do cliente"
+                    },
+                    "customerPhone": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Telefone do cliente"
+                    },
+                    "feeAmount": {
+                        "type": [
+                            "number",
+                            "null"
+                        ]
+                    },
+                    "netAmount": {
+                        "type": [
+                            "number",
+                            "null"
+                        ]
+                    },
+                    "metadata": {
+                        "type": [
+                            "object",
+                            "array",
+                            "null"
+                        ]
+                    },
+                    "createdAt": {
+                        "type": "string"
+                    },
+                    "paidAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "updatedAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "qrCode": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Código Pix Copia e Cola, quando disponível"
+                    }
+                }
+            },
+            "CreatedWithdrawal": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "example": "wd_exemplo"
+                    },
+                    "amount": {
+                        "type": "number",
+                        "description": "Valor debitado do saldo, incluindo a taxa conforme o modo da conta."
+                    },
+                    "netAmount": {
+                        "type": "number",
+                        "description": "Valor líquido destinado ao recebedor, em reais."
+                    },
+                    "status": {
+                        "type": "string",
+                        "example": "PENDING"
+                    },
+                    "pixKey": {
+                        "type": "string",
+                        "example": "recebedor@example.com"
+                    },
+                    "pixKeyType": {
+                        "type": "string",
+                        "example": "EMAIL"
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "transactionId": {
+                        "type": "string"
+                    },
+                    "requestedAmount": {
+                        "type": "number",
+                        "description": "Valor enviado no campo amount, em reais."
+                    },
+                    "fee": {
+                        "type": "number",
+                        "description": "Valor em reais (BRL)"
+                    },
+                    "totalAmount": {
+                        "type": "number",
+                        "description": "Mesmo total debitado informado em amount."
+                    },
+                    "withdrawalApiFeeMode": {
+                        "type": "string",
+                        "description": "Indica se a taxa foi descontada do valor solicitado ou adicionada ao débito."
+                    },
+                    "description": {
+                        "type": "string"
+                    }
+                }
+            },
+            "Withdrawal": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "example": "wd_exemplo"
+                    },
+                    "amount": {
+                        "type": "number",
+                        "description": "Valor em reais (BRL)"
+                    },
+                    "netAmount": {
+                        "type": "number",
+                        "description": "Valor em reais (BRL)"
+                    },
+                    "status": {
+                        "type": "string",
+                        "example": "PENDING"
+                    },
+                    "pixKey": {
+                        "type": "string",
+                        "example": "recebedor@example.com"
+                    },
+                    "pixKeyType": {
+                        "type": "string",
+                        "example": "EMAIL"
+                    },
+                    "createdAt": {
+                        "type": "string"
+                    },
+                    "withdrawalId": {
+                        "type": "string"
+                    },
+                    "feeAmount": {
+                        "type": "number",
+                        "description": "Valor em reais (BRL)"
+                    },
+                    "updatedAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "processedAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Data de processamento quando registrada. Pode ser nula durante a espera."
+                    }
+                }
+            },
+            "Pagination": {
+                "type": "object",
+                "properties": {
+                    "page": {
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 100
+                    },
+                    "total": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "totalPages": {
+                        "type": "integer",
+                        "minimum": 0
+                    }
+                }
+            },
+            "Error": {
+                "type": "object",
+                "properties": {
+                    "error": {
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "message": {
+                        "type": "string",
+                        "example": "Mensagem de erro"
+                    }
+                }
+            },
+            "PixRefundResult": {
+                "type": "object",
+                "required": [
+                    "success",
+                    "data"
+                ],
+                "properties": {
+                    "success": {
+                        "const": true
+                    },
+                    "data": {
+                        "type": "object",
+                        "required": [
+                            "id",
+                            "transactionId",
+                            "status",
+                            "amount",
+                            "currency",
+                            "createdAt",
+                            "updatedAt"
+                        ],
+                        "properties": {
+                            "id": {
+                                "type": "string"
+                            },
+                            "transactionId": {
+                                "type": "string"
+                            },
+                            "status": {
+                                "type": "string",
+                                "enum": [
+                                    "PENDING",
+                                    "UNCERTAIN",
+                                    "REFUNDED",
+                                    "FAILED"
+                                ]
+                            },
+                            "amount": {
+                                "type": "string",
+                                "pattern": "^[0-9]+[.][0-9]{2}$",
+                                "description": "Valor decimal exato em reais (BRL).",
+                                "example": "5.00"
+                            },
+                            "currency": {
+                                "const": "BRL"
+                            },
+                            "createdAt": {
+                                "type": "string"
+                            },
+                            "updatedAt": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "AccountBalance": {
+                "type": "object",
+                "required": [
+                    "currency",
+                    "balance",
+                    "reserved",
+                    "available",
+                    "pendingWithdrawals"
+                ],
+                "properties": {
+                    "currency": {
+                        "const": "BRL"
+                    },
+                    "balance": {
+                        "type": "string",
+                        "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                        "description": "Saldo da conta em reais.",
+                        "example": "135.68"
+                    },
+                    "reserved": {
+                        "type": "string",
+                        "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                        "description": "Soma dos saques com status PENDING ou PROCESSING.",
+                        "example": "60.05"
+                    },
+                    "available": {
+                        "type": "string",
+                        "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                        "description": "balance menos reserved: o valor disponível para novos saques.",
+                        "example": "75.63"
+                    },
+                    "pendingWithdrawals": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Quantidade de saques PENDING ou PROCESSING.",
+                        "example": 2
+                    }
+                }
+            }
+        },
+        "responses": {
+            "BadRequest": {
+                "description": "Requisição inválida",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/Error"
+                        },
+                        "example": {
+                            "error": true,
+                            "message": "O campo amount é obrigatório e deve ser maior que zero"
+                        }
+                    }
+                }
+            },
+            "Unauthorized": {
+                "description": "Envie uma chave ativa e válida no cabeçalho X-API-Key.",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/components/schemas/Error"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "status": {
+                                            "type": "integer",
+                                            "const": 401
+                                        }
+                                    }
+                                }
+                            ]
+                        },
+                        "example": {
+                            "error": true,
+                            "message": "API Key não fornecida. Inclua o header \"X-API-Key\" na requisição.",
+                            "status": 401
+                        }
+                    }
+                }
+            },
+            "Forbidden": {
+                "description": "Acesso negado. A API Key pode ter restrição de IP ativa e a requisição veio de um endereço não autorizado.",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "boolean",
+                                    "example": true
+                                },
+                                "message": {
+                                    "type": "string",
+                                    "example": "IP não autorizado para esta API Key."
+                                },
+                                "status": {
+                                    "type": "integer",
+                                    "example": 403
+                                }
+                            }
+                        },
+                        "example": {
+                            "error": true,
+                            "message": "IP não autorizado para esta API Key.",
+                            "status": 403
+                        }
+                    }
+                }
+            },
+            "InternalServerError": {
+                "description": "Erro interno do servidor",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/Error"
+                        },
+                        "example": {
+                            "error": true,
+                            "message": "Erro interno do servidor"
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "webhooks": {
+        "pixTransactionStatus": {
+            "post": {
+                "tags": [
+                    "Cobranças"
+                ],
+                "summary": "Receber atualização da cobrança Pix",
+                "operationId": "receivePixTransactionStatus",
+                "description": "A Anúbis Pay envia o POST à webhookUrl informada na criação. Trate reentregas pelo ID do evento e responda com 2xx após verificar e persistir a atualização.\n\n**Entrega e reenvio:** o evento é entregue quando o destino responde **2xx** em até 5 segundos; redirecionamentos não são seguidos. Sem resposta, ou com **408, 425, 429 ou 5xx**, há novo envio: até 6 tentativas no total, com esperas de 30 s, 2 min, 10 min, 1 h e 3 h. Qualquer outra resposta encerra as tentativas. O destino precisa ser HTTPS público na porta 443.",
+                "security": [],
+                "parameters": [
+                    {
+                        "name": "X-Webhook-Signature",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "description": "HMAC-SHA256 hexadecimal do corpo bruto. A chave do HMAC consiste nos bytes do HMAC-SHA256 de anubispay:transaction-webhook:v1: seguido de data.id, usando a chave privada usada na criação."
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "id",
+                                    "type",
+                                    "created_at",
+                                    "data"
+                                ],
+                                "properties": {
+                                    "id": {
+                                        "type": "string",
+                                        "description": "ID estável do evento, inclusive em reentregas."
+                                    },
+                                    "type": {
+                                        "type": "string",
+                                        "enum": [
+                                            "pix.in.confirmation",
+                                            "pix.in.failed",
+                                            "pix.in.expired",
+                                            "pix.in.reversal.confirmation"
+                                        ]
+                                    },
+                                    "created_at": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                    },
+                                    "data": {
+                                        "type": "object",
+                                        "required": [
+                                            "id",
+                                            "type",
+                                            "status",
+                                            "amount",
+                                            "currency"
+                                        ],
+                                        "properties": {
+                                            "id": {
+                                                "type": "string",
+                                                "description": "ID público da cobrança."
+                                            },
+                                            "type": {
+                                                "const": "CHARGE"
+                                            },
+                                            "status": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "APPROVED",
+                                                    "REJECTED",
+                                                    "CANCELLED",
+                                                    "REFUNDED"
+                                                ]
+                                            },
+                                            "amount": {
+                                                "type": "string",
+                                                "pattern": "^[0-9]+[.][0-9]{2}$",
+                                                "description": "Valor decimal exato em reais (BRL).",
+                                                "example": "5.00"
+                                            },
+                                            "currency": {
+                                                "const": "BRL"
+                                            }
+                                        }
+                                    }
+                                }
+                            },
+                            "example": {
+                                "id": "evt_checkout_exemplo",
+                                "type": "pix.in.confirmation",
+                                "created_at": "2026-11-17T12:30:00Z",
+                                "data": {
+                                    "id": "txn_checkout_exemplo",
+                                    "type": "CHARGE",
+                                    "status": "APPROVED",
+                                    "amount": "5.00",
+                                    "currency": "BRL"
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "2XX": {
+                        "description": "Recebimento confirmado."
+                    }
+                }
+            }
+        }
+    }
+}

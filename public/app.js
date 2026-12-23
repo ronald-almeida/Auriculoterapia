@@ -5,7 +5,7 @@ const checks = [...document.querySelectorAll('.bump input')]
 const items = () => checks.filter(input=>input.checked).map(input=>input.value)
 const inputs = [...document.querySelectorAll('.fields input')]
 const show = (id,visible) => { el(id).hidden = !visible }
-let mode, busy = false, active, timer, attempt, lastBody
+let retryCreateAt=0, provider="nexum", busy = false, active, timer, attempt, lastBody
 const save = v => {
   try {
     if (v) sessionStorage.setItem('pix-order', JSON.stringify(v))
@@ -50,7 +50,7 @@ function validate(input){
     email:validEmail(value)?'':'Digite um e-mail válido.',
     confirm:value && value.toLowerCase()===el('email').value.trim().toLowerCase()?'':'Os e-mails precisam ser iguais.',
     name:validName(value)?'':'Informe seu nome e sobrenome.',
-    document:validDocument(value)?'':'Confira o CPF ou CNPJ.',
+    document:validDocument(value) && (provider!=='nexum'||digits(value).length===11)?'':provider==='nexum'?'Confira o CPF.':'Confira o CPF ou CNPJ.',
     phone:validPhone(value)?'':'Informe o celular com DDD e 9 dígitos.'
   }
   const message=messages[input.id]
@@ -86,6 +86,7 @@ async function request(body){
   const result=await response.json()
   if(!response.ok){
     const error=new Error(result.error || 'Erro de comunicação.',{cause:response.status})
+    error.retryAfter=Number(response.headers.get('Retry-After'))||0
     error.ref=result.ref
     throw error
   }
@@ -98,8 +99,8 @@ function lock(locked){
 const dialog=el('payment')
 const finalStates={
   APPROVED:'Pagamento confirmado!',
-  CANCELLED:'Pix cancelado pela AnubisPay',
-  EXPIRED:'Pix encerrado pela AnubisPay',
+  CANCELLED:'Pix cancelado pelo provedor',
+  EXPIRED:'Pix encerrado pelo provedor',
   REJECTED:'Pagamento recusado',
   REFUNDED:'Pagamento estornado',
   DISPUTE:'Pagamento em contestação',
@@ -116,9 +117,9 @@ function draw(){
   const qr=allowed && Boolean(active.qr)
   const emv=allowed && Boolean(active.emv)
   text('due',format(active.cents))
-  text('reference','Pix via AnubisPay · '+active.id)
+  text('reference','Pix via '+(active.nexum?'Nexum Pay':'AnubisPay')+' · '+active.id)
   dialog.classList.toggle('paid',status==='APPROVED')
-  show('retry',pending && !allowed)
+  show('retry',pending && !allowed && !active.nexum)
   show('code',allowed)
   show('qr',qr)
   show('emv-label',emv)
@@ -133,14 +134,14 @@ function draw(){
     text('title',allowed?'Pague com Pix':'Seu pedido foi registrado')
     const how=qr && emv?'Escaneie o QR Code ou copie o código para o aplicativo do seu banco.':
       qr?'Escaneie o QR Code pelo aplicativo do seu banco.':'Copie o código Pix para o aplicativo do seu banco.'
-    text('instruction',allowed?how+' Confira o valor e o favorecido antes de pagar.':
+    text('instruction',!allowed && active.nexum?'O pedido foi registrado sem código disponível. Informe o número ao suporte antes de fazer outro pagamento.':allowed?how+' Confira o valor e o favorecido antes de pagar.':
       'O código ainda não está disponível. Vamos consultar este pedido automaticamente. Você também pode tentar agora sem gerar outra cobrança.')
     text('state',allowed?'Aguardando pagamento…':active.ref?'Informe ao suporte a referência '+active.ref+'.':'Se já pagou, não pague novamente.')
   }else{
     text('title',finalStates[status]||'Não foi possível consultar o pedido')
     label(status==='APPROVED'?'PAGAMENTO CONFIRMADO':'VER PEDIDO')
     const closed=['REJECTED','CANCELLED','EXPIRED'].includes(status)
-    text('instruction',status==='APPROVED'?'Recebemos a confirmação da AnubisPay. Guarde o número do pedido.':
+    text('instruction',status==='APPROVED'?'Recebemos a confirmação do pagamento. Guarde o número do pedido.':
       closed?'Se não houve débito, feche esta janela para retornar ao formulário.':
       'Consulte o suporte com o número do pedido antes de fazer outro pagamento.')
     text('state',status==='APPROVED'?'Pagamento recebido via Pix':'')
@@ -159,7 +160,7 @@ function setActive(data,selected){
   checksWithoutCode=0
   // Retoma pedidos antigos ignorando contadores, pausas e prazos locais.
   active={id:data.id,token:data.token,cents:data.cents,items:selected,
-    status,qr:data.qr||null,emv:data.emv||null}
+    status,nexum:data.token.startsWith('nx.'),next:data.next||0,ref:data.ref,qr:data.qr||null,emv:data.emv||null}
   checks.forEach(input=>input.checked=selected.includes(input.value))
   update()
   lock(true)
@@ -180,6 +181,11 @@ function release(){
 async function poll(){
   if(!active || active.status!=='PENDING' || querying) return
   clearTimeout(timer)
+  if(active.nexum && active.next>Date.now()){
+    timer=setTimeout(poll,Math.min(active.next-Date.now(),2147483647))
+    return
+  }
+  if(active.nexum){active.next=Date.now()+30000;save(active)}
   querying=true
   el('retry').disabled=true
   const current=active
@@ -217,6 +223,7 @@ async function poll(){
     }
   }catch(error){
     if(current!==active) return
+    if(active.nexum && error.retryAfter) active.next=Date.now()+error.retryAfter*1000
     if(error.cause===403){
       active.status='UNVERIFIED'
       save(null)
@@ -229,8 +236,13 @@ async function poll(){
   }finally{
     querying=false
     el('retry').disabled=false
-    if(current===active && active.status==='PENDING')
-      timer=setTimeout(poll, hasCode() || checksWithoutCode>4 ? 6000 : 2500)
+    if(current===active && active.status==='PENDING'){
+      if(active.nexum){
+        active.next=Math.max(active.next,Date.now()+30000)
+        save(active)
+        timer=setTimeout(poll,Math.min(active.next-Date.now(),2147483647))
+      }else timer=setTimeout(poll, hasCode() || checksWithoutCode>4 ? 6000 : 2500)
+    }
   }
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden) poll()})
@@ -260,13 +272,17 @@ el('copy').onclick=async()=>{
 }
 el('checkout').addEventListener('submit',async e=>{
   e.preventDefault()
-  if(busy || mode!=='live') return
+  if(busy) return
   if(active){openPayment();poll();return}
+  if(retryCreateAt>Date.now()){
+    text('error','Aguarde '+Math.ceil((retryCreateAt-Date.now())/1000)+' segundos antes de tentar novamente.')
+    return
+  }
   const invalid=inputs.filter(input=>!validate(input))
   if(invalid.length) return invalid[0].focus()
   text('error','')
   const selected=items()
-  const body={action:'create',items:selected,name:el('name').value.trim(),email:el('email').value.trim(),
+  const body={action:'create',provider,items:selected,name:el('name').value.trim(),email:el('email').value.trim(),
     phone:digits(el('phone').value),document:digits(el('document').value)}
   const signature=JSON.stringify(body)
   if(!attempt || lastBody!==signature) attempt=crypto.randomUUID()
@@ -280,20 +296,26 @@ el('checkout').addEventListener('submit',async e=>{
     setActive(result,selected)
     lastBody=null
   }catch(e){
+    if(e.retryAfter) retryCreateAt=Date.now()+1000*e.retryAfter
     text('error',typeof e.cause==='number'?e.message:'Não recebemos a resposta. Se já pagou, não pague novamente. Consulte o suporte.')
     lock(false)
     label('GERAR PIX')
   }finally{busy=false;el('buy').disabled=false}
 })
-async function init(){
-  try{mode=(await request()).mode}catch{mode='offline'}
-  if(mode!=='live'){
-    lock(true)
-    text('error','Pix temporariamente indisponível. Entre em contato com o suporte.')
-    return
-  }
-  lock(false)
-  el('buy').disabled=false
+async function identifyProvider(){
+  try{
+    const cfg=await request()
+    if(busy || attempt || cfg.mode!=='live') return
+    provider=cfg.provider||'anubis'
+    text('processor',provider==='nexum'?'Nexum Pay':'AnubisPay')
+    if(provider==='anubis'){
+      text('doc-label','CPF/CNPJ')
+      el('document').placeholder='Digite seu CPF ou CNPJ'
+    }else el('document').maxLength=14
+  }catch{ /* A consulta inicial serve apenas para identificar o provedor. */ }
+}
+function init(){
+  identifyProvider()
   try{
     const saved=JSON.parse(sessionStorage.getItem('pix-order'))
     if(saved?.id && saved.token && total(saved.items)===saved.cents){

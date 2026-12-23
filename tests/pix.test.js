@@ -302,3 +302,67 @@ test('só aceita imagem remota na origem autorizada da API',async t=>{
     assert.equal((await (await payment(post(body),env)).json()).qr,undefined)
   }
 })
+
+const nx={...env,PIX_PROVIDER:'nexum',NEXUM_CHAT_ID:'123',NEXUM_API_CREDENTIAL:'mock-nexum'}
+const pix={ok:true,tx_id:'txn_nexum',amount:462.12,status:'PENDING',qr_code_text:'000201-TESTE'}
+test('Nexum usa somente CPF, normaliza nome e preserva idempotência, valor e segredo',async t=>{
+  const mock=t.mock.method(globalThis,'fetch',async(url,o)=>{
+    assert.equal(url,'https://api.botnexumpay.com/api/public/pix/create')
+    assert.equal(o.headers.Origin,'https://botnexumpay.com')
+    assert.equal(o.headers['X-API-Chat-Id'],'123')
+    assert.equal(o.headers['X-API-Credential'],'mock-nexum')
+    assert.equal(o.headers['Idempotency-Key'],body.order)
+    assert.deepEqual(JSON.parse(o.body),{generatedName:'Joao D Avila',generatedEmail:body.email,
+      generatedDocument:body.document,amount:462.12,externalReference:body.order})
+    return Response.json(pix)
+  })
+  assert.equal((await payment(post({...body,document:'11222333000181'}),nx)).status,400)
+  for(let i=0;i<2;i++){
+    const result=await (await payment(post({...body,name:"João D'Ávila"}),nx)).json()
+    assert.equal(result.emv,pix.qr_code_text)
+    assert.match(result.qr,/^data:image\/png/)
+    assert.ok(!JSON.stringify(result).includes(nx.NEXUM_API_CREDENTIAL))
+  }
+  assert.equal(mock.mock.callCount(),2)
+})
+test('Nexum aceita PNG sem texto e mantém consultas no provedor original após a troca',async t=>{
+  const image=await (await import('qrcode')).default.toDataURL('teste')
+  const mock=t.mock.method(globalThis,'fetch',async(url,o)=>{
+    if(o.method==='POST')return Response.json({...pix,qr_code_text:null,qr_code_base64:image.split(',')[1]})
+    assert.equal(url,'https://api.botnexumpay.com/api/public/pix/status/'+pix.tx_id)
+    return Response.json({...pix,status:'PAID'})
+  })
+  const {token,qr}=await (await payment(post(body),nx)).json()
+  assert.equal(qr,image)
+  assert.equal((await payment(post({action:'status',token:token+'f'}),nx)).status,403)
+  const result=await payment(post({action:'status',token}),{...nx,PIX_PROVIDER:'anubis'})
+  assert.deepEqual(await result.json(),{status:'APPROVED'})
+  assert.equal(mock.mock.callCount(),2)
+})
+test('Nexum bloqueia ID ou valor divergente e repassa Retry-After sem emitir novamente',async t=>{
+  logs(t)
+  let current=pix
+  const mock=t.mock.method(globalThis,'fetch',async()=>Response.json(current))
+  const {token}=await (await payment(post(body),nx)).json()
+  for(const change of [{amount:10},{tx_id:'outro'},{external_reference:'outro'}]){
+    current={...pix,status:'PAID',...change}
+    assert.equal((await payment(post({action:'status',token}),nx)).status,503)
+  }
+  mock.mock.mockImplementation(async()=>new Response('',{status:429,headers:{'Retry-After':'95'}}))
+  const res=await payment(post({action:'status',token}),nx)
+  assert.equal(res.headers.get('Retry-After'),'95')
+  assert.equal(res.status,429)
+  assert.equal(mock.mock.calls.filter(c=>c.arguments[1].method==='POST').length,1)
+})
+test('Nexum sem credencial não emite pela Anubis e não troca o provedor do pedido antigo',async t=>{
+  logs(t)
+  const mock=t.mock.method(globalThis,'fetch',async(url,o)=>{
+    assert.ok(url.startsWith('https://api.anubispay.net/'))
+    return ok(o.method==='POST'?tx:{...tx,status:'APPROVED'})
+  })
+  assert.equal((await payment(post(body),{...nx,NEXUM_API_CREDENTIAL:''})).status,503)
+  const {token}=await (await payment(post(body),env)).json()
+  const res=await payment(post({action:'status',token}),nx)
+  assert.equal((await res.json()).status,'APPROVED')
+  assert.equal(mock.mock.callCount(),2)
+})

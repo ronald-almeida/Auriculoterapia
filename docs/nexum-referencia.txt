@@ -1,0 +1,698 @@
+Nexum Pay API Docs
+NEXUM PAY GATEWAY
+API Documentation
+Guia tecnico para integrar login, Pix e saques com exemplos em curl e resposta JSON.
+Base URL
+https://api.botnexumpay.com
+Copiar
+Nexum API
+Autenticacao
+Credencial fixa
+GET Validar credencial
+Authorization Bearer
+Pix
+POST Criar Pix
+GET Status Pix
+Saques
+POST Saque Pix
+POST Saque USDT
+Webhooks
+Webhook Deposito
+Webhook Saques
+Histórico
+GET Listar Transações
+POST  Gerar credencial fixa
+Painel > Integração > Gerar credencial
+A credencial da API é gerada no painel e fica salva no perfil do usuário até ser excluída ou recriada.
+Ela é separada do token do painel. O comando  /token  no bot não altera essa
+credencial fixa.
+Dados usados na API
+Campo
+Tipo
+Obrigatório
+Descrição
+chat_id
+string
+sim
+Identificador único da conta.
+api_credential
+string
+sim
+Credencial fixa criada na aba Integração do painel.
+Como usar
+Em toda requisição envie:
+Origin: https://botnexumpay.com
+X-API-Chat-Id: 0000000000
+X-API-Credential: sua_credencial_fixa
+Opcionalmente, a credencial também pode ser enviada em:
+Authorization: Bearer sua_credencial_fixa
+Use uma origem cadastrada em ALLOWED_PUBLIC_API_ORIGINS, inclusive em chamadas backend.
+Origin pode ser falsificado e não substitui a credencial.
+Boas práticas
+{
+"guarde_em": "backend do seu sistema",
+"nao_exponha_em": "frontend publico",
+"recrie_quando": "precisar invalidar uma credencial antiga"
+}
+GET  Validar credencial
+/api/public/auth/validate
+Valida se o  chat_id  e a credencial enviados no header pertencem ao mesmo usuário.
+Headers
+Header
+Tipo
+Obrigatório
+Descrição
+X-API-Chat-Id
+string
+sim
+Chat ID do usuário da integração.
+X-API-Credential
+string
+sim
+Credencial fixa gerada no painel.
+Example Request
+curl -sS "https://api.botnexumpay.com/api/public/auth/validate" \
+-H "Origin: https://botnexumpay.com" \
+-H "X-API-Chat-Id: 0000000000" \
+-H "X-API-Credential: sua_credencial_fixa"
+Example Response
+{
+"ok": true,
+"authenticated": true,
+"account": {
+"chat_id": "0000000000",
+"status": true,
+"saldo": 1250.75,
+"min_deposit": 5.0,
+"max_deposit": 50000.0,
+"min_withdraw": 10.0,
+"max_withdraw": 1000.0,
+"credential_created_at": "17/04/2026 14:22:10"
+}
+}
+GET  Authorization Bearer
+Authorization: Bearer <credential>
+Se preferir, envie a credencial no header  Authorization  em vez de
+X-API-Credential .
+Headers
+Header
+Tipo
+Obrigatório
+Descrição
+X-API-Chat-Id
+string
+sim
+Chat ID do usuário da integração.
+Authorization
+string
+sim
+Use o formato  Bearer sua_credencial_fixa .
+Example Request
+curl -sS "https://api.botnexumpay.com/api/public/auth/validate" \
+-H "Origin: https://botnexumpay.com" \
+-H "X-API-Chat-Id: 0000000000" \
+-H "Authorization: Bearer sua_credencial_fixa"
+Example Response
+{
+"ok": true,
+"authenticated": true,
+"account": {
+"chat_id": "0000000000",
+"status": true,
+"saldo": 1250.75,
+"min_deposit": 5.0,
+"max_deposit": 50000.0,
+"min_withdraw": 10.0,
+"max_withdraw": 1000.0,
+"credential_created_at": "17/04/2026 14:22:10"
+}
+}
+POST  Criar Transacao Pix
+/api/public/pix/create
+Cria uma cobranca Pix e retorna tx_id, copia e cola e QR Code.
+Use o tx_id para consultar o pagamento no endpoint de status.
+Autenticação por headers: X-API-Chat-Id + X-API-Credential. Authorization: Bearer também é
+aceito.
+generatedName nao aceita acentos, numeros ou simbolos. generatedDocument aceita CPF com ou
+sem mascara, mas sera normalizado para apenas numeros antes do envio ao provider.
+Headers
+Header
+Tipo
+Obrigatorio
+Descricao
+X-API-Chat-Id
+string
+sim
+ID da conta dona da integracao.
+X-API-Credential
+string
+sim
+Credencial fixa gerada na aba Integração do painel.
+Body Parameters
+Campo
+Tipo
+Obrigatorio
+Descricao
+amount
+number
+sim
+Valor bruto do deposito.
+generatedName
+string
+sim
+Nome do pagador usado na geracao do Pix, sem acentos, numeros ou simbolos.
+generatedEmail
+string
+sim
+E-mail do pagador em formato valido.
+generatedDocument
+string
+sim
+CPF do pagador. Aceita com ou sem pontuacao, mas sera validado.
+callbackUrl
+string
+nao
+Campo legado. URL publica do cliente para receber notificacoes de mudanca de status do Pix.
+callbackToken
+string
+nao
+Campo legado. Segredo opcional enviado no header X-Webhook-Token.
+webhook
+object
+nao
+Nova forma recomendada de configurar webhook de saida.
+externalReference
+string
+nao
+Referencia externa do pedido no sistema do cliente.
+Recomendado: use  webhook.url  e  webhook.token . Os campos legados  callbackUrl  e  callbackToken  continuam aceitos por compatibilidade. Envie também o header  Idempotency-Key  e reutilize-o com o mesmo corpo ao repetir a solicitação. Sem esse header,  externalReference  é usado como chave idempotente.
+Example Request
+curl -sS -X POST "https://api.botnexumpay.com/api/public/pix/create" \
+-H "Origin: https://botnexumpay.com" \
+-H "Content-Type: application/json" \
+-H "X-API-Chat-Id: 0000000000" \
+-H "X-API-Credential: sua_credencial_fixa" \
+-H "Idempotency-Key: pedido-12345" \
+-d '{
+"amount": 25.50,
+"generatedName": "Joao Silva",
+"generatedEmail": " [email protected] ",
+"generatedDocument": "09115751031",
+"webhook": {
+"url": "https://cliente.com/webhooks/pix",
+"token": "segredo-opcional"
+},
+"externalReference": "pedido-12345"
+}'
+Example Response
+{
+"ok": true,
+"tx_id": "cmm1ikzba0kcge7n9fqa0kj1e",
+"amount": 25.5,
+"qr_code_text": "000201...",
+"qr_code_base64": "iVBORw0KGgo...",
+"expires_in_seconds": 86400,
+"min_deposit": 5.0,
+"max_deposit": 50000.0,
+"status": "PENDING",
+"generated_name": "Joao Silva",
+"generated_email": " [email protected] ",
+"generated_document": "09115751031",
+"callback_configured": true,
+"callback_url": "https://cliente.com/webhooks/pix",
+"webhook": {
+"configured": true,
+"url": "https://cliente.com/webhooks/pix",
+"has_token": true
+},
+"external_reference": "pedido-12345"
+}
+Se a resposta for HTTP  202  com status  PROCESSING  e  reconciliation_required , o provedor ainda não confirmou o resultado. Consulte o status usando  tx_id  e não envie uma nova chave de idempotência para a mesma cobrança.
+POST  Webhook de Status do Pix
+webhook.url configurado no Pix create
+Quando o webhook e configurado, a Nexum Pay envia notificacoes HTTP POST para o seu servidor nos eventos de criacao e confirmacao do Pix.
+Eventos enviados
+Evento
+Quando acontece
+Status
+pix.status_changed
+Logo apos gerar a cobranca
+PENDING
+pix.status_changed
+Quando o pagamento e confirmado
+PAID
+Headers enviados
+Header
+Obrigatorio
+Descricao
+Content-Type: application/json
+sim
+Webhook enviado em JSON UTF-8.
+X-Webhook-Token
+nao
+Enviado quando webhook.token for configurado na criacao do Pix.
+Retry automático
+Se seu endpoint retornar HTTP 5xx:  a Nexum Pay retentará automaticamente com backoff exponencial (máximo 3 tentativas com delays de 1s, 2s e 4s).
+Se seu endpoint retornar HTTP 4xx:  falha é registrada mas não sofre retry. Verifique os logs da sua conta.
+Example Payload
+{
+"event": "pix.status_changed",
+"tx_id": "cmm1ikzba0kcge7n9fqa0kj1e",
+"status": "PAID",
+"paid": true,
+"transaction": {
+"id": "cmm1ikzba0kcge7n9fqa0kj1e",
+"status": "PAID",
+"amount": 25.5,
+"amount_paid": 25.5,
+"amount_net": 22.95,
+"date": "12/03/2026 18:28:12",
+"external_reference": "pedido-12345",
+"provider": "evopay-v2"
+},
+"customer": {
+"name": "Joao Silva",
+"email": " [email protected] ",
+"document": "09115751031"
+}
+}
+Expected Response
+HTTP 200 OK
+Seu endpoint deve responder HTTP 2xx para confirmar o recebimento.
+POST  Webhook de Saques (PIX e USDT)
+webhook.url opcional no Withdraw create
+Notifica seu servidor sobre alterações de status em saques via PIX ou USDT.
+Eventos enviados
+Status
+Descrição
+INITIATED
+Saque criado e aguardando processamento
+PROCESSING
+Saque está sendo processado
+COMPLETED
+Saque concluído com sucesso (PIX)
+FAILED
+Saque falhou
+Headers enviados
+Header
+Obrigatorio
+Descricao
+Content-Type: application/json
+sim
+Webhook enviado em JSON UTF-8.
+X-Webhook-Token
+nao
+Enviado quando webhook.token foi enviado no Withdraw create.
+Retry automático
+Se seu endpoint retornar HTTP 5xx:  retentará com backoff exponencial (máximo 3 tentativas com delays de 1s, 2s, 4s).
+Se seu endpoint retornar HTTP 4xx:  falha registrada, sem retry. Verifique histórico de entrega.
+Example Payload (PIX)
+{
+"event": "withdraw.status_changed",
+"type": "pix",
+"timestamp": "13/03/2026 10:15:30",
+"withdraw": {
+"id": "w_9f95a3f6",
+"api_id": "saq_123456789",
+"status": "PROCESSING",
+"amount": 100.0,
+"amount_net": 97.0,
+"fee": 3.0,
+"date": "13/03/2026 10:14:05",
+"pix_type": "email",
+"pix_key_masked": "user@***.com"
+},
+"account": {
+"chat_id": "1224983052",
+"balance_after_debit": 900.0
+}
+}
+Example Payload (USDT)
+{
+"event": "withdraw.status_changed",
+"type": "crypto",
+"timestamp": "13/03/2026 10:15:30",
+"withdraw": {
+"id": "w_crypto_123",
+"api_id": "manual-w_crypto_123",
+"status": "PROCESSING",
+"amount": 200.0,
+"amount_net": 185.2,
+"fee": 14.8,
+"date": "13/03/2026 10:15:00",
+"asset": "USDT",
+"network": "BEP20",
+"wallet_address_masked": "0x7a23...5f2e",
+"estimated_usdt": 37.04
+},
+"account": {
+"chat_id": "1224983052",
+"balance_after_debit": 800.0
+}
+}
+Expected Response
+HTTP 200 OK
+Seu endpoint deve responder HTTP 2xx para confirmar o recebimento.
+GET  Consultar Status Pix
+/api/public/pix/status/{tx_id}
+Consulta o status atual de uma cobranca Pix.
+Autenticação por headers: X-API-Chat-Id + X-API-Credential.
+Consulte cada transação no máximo uma vez a cada 30 segundos. Em caso de HTTP 429, aguarde o tempo em Retry-After. Considere  PAID  como pagamento confirmado.
+Path Parameters
+Campo
+Tipo
+Obrigatorio
+Descricao
+tx_id
+string
+sim
+ID da transacao criada no Pix create.
+Status retornados
+Grupo
+Status da API
+Como tratar
+Pendente
+PENDING, PENDENTE, PROCESSING, WAITING, INITIATED, CREATED, RESERVED
+Continue consultando.
+Pago
+PAID, APPROVED, COMPLETED, SUCCESS, CONFIRMED, COMPLETO
+Pagamento confirmado.
+Falha
+FAILED, FAIL, ERROR, REJECTED, REFUNDED
+Não creditar; tratar como erro.
+Cancelado
+CANCELLED, CANCELED
+Não creditar; transação cancelada.
+Expirado
+EXPIRED
+Não creditar; cobrar novamente se necessário.
+Desconhecido
+UNKNOWN
+Consultar novamente após alguns segundos.
+Example Request
+curl -sS "https://api.botnexumpay.com/api/public/pix/status/cmm1ikzba0kcge7n9fqa0kj1e" \
+-H "Origin: https://botnexumpay.com" \
+-H "X-API-Chat-Id: 0000000000" \
+-H "X-API-Credential: sua_credencial_fixa"
+Example Response
+{
+"ok": true,
+"tx_id": "cmm1ikzba0kcge7n9fqa0kj1e",
+"status": "PAID",
+"amount": 25.5,
+"date": "12/03/2026 18:28:12"
+}
+POST  Efetuar Saque Pix
+/api/public/withdraw/create
+Solicita saque via Pix com desconto de taxa no valor bruto.
+Headers
+Header
+Tipo
+Obrigatório
+Descrição
+X-API-Chat-Id
+string
+sim
+Chat ID do usuário da integração.
+X-API-Credential
+string
+sim
+Credencial fixa da API.
+Body Parameters
+Campo
+Tipo
+Obrigatorio
+Descricao
+method
+string
+sim
+Use "pix".
+amount
+number
+sim
+Valor liquido solicitado.
+pix_type
+string
+sim
+Tipo da chave Pix. Veja a tabela de tipos aceitos abaixo.
+pix_key
+string
+sim
+Chave Pix de destino.
+Tipos de chave Pix aceitos
+Tipo amigável
+Valor em pix_type
+Formato do pix_key
+E-mail
+email
+Ex:  [email protected]
+Telefone
+phone
+Ex: 62993329951 (10 ou 11 dígitos)
+CPF
+cpf
+Ex: 12345678901 (11 dígitos)
+CNPJ
+cnpj
+Ex: 12345678000190 (14 dígitos)
+Chave aleatória (EVP)
+random
+Ex: 123e4567-e89b-12d3-a456-426614174000
+Importante: para EVP o valor aceito pela API em  pix_type  é  random  (não use "evp").
+Compatibilidade por provider: todos aceitam  cpf ,  email  e  phone . Tipos  cnpj  e  random  dependem do provider ativo.
+Example Request
+curl -sS -X POST "https://api.botnexumpay.com/api/public/withdraw/create" \
+-H "Origin: https://botnexumpay.com" \
+-H "Content-Type: application/json" \
+-H "X-API-Chat-Id: 0000000000" \
+-H "X-API-Credential: sua_credencial_fixa" \
+-d '{
+"method": "pix",
+"amount": 100,
+"pix_type": "cpf",
+"pix_key": "12345678901"
+}'
+Example Response
+{
+"ok": true,
+"operation_id": "2dd6520b-77db-4ca8-88ce-f7e1ddbe2d72",
+"withdraw": {
+"id": "w_9f95a3f6",
+"operation_id": "2dd6520b-77db-4ca8-88ce-f7e1ddbe2d72",
+"api_id": "saq_123456789",
+"method": "pix",
+"status": "PROCESSING",
+"valor": 100.0,
+"valor_bruto": 103.0,
+"taxa": 3.0,
+"pix_type": "cpf",
+"pix_key": "12345678901",
+"asset": null,
+"network": null,
+"wallet_address": null
+},
+"account": {
+"chat_id": "0000000000",
+"status": true,
+"saldo": 897.0
+}
+}
+POST  Efetuar Saque USDT
+/api/public/withdraw/create
+Solicita saque em USDT na rede selecionada.
+Headers
+Header
+Tipo
+Obrigatório
+Descrição
+X-API-Chat-Id
+string
+sim
+Chat ID do usuário da integração.
+X-API-Credential
+string
+sim
+Credencial fixa da API.
+Body Parameters
+Campo
+Tipo
+Obrigatorio
+Descricao
+method
+string
+sim
+Use "crypto".
+amount
+number
+sim
+Valor liquido em BRL.
+asset
+string
+sim
+Ativo (ex: USDT).
+network
+string
+sim
+Rede (ex: BEP20).
+wallet_address
+string
+sim
+Carteira de destino.
+Example Request
+curl -sS -X POST "https://api.botnexumpay.com/api/public/withdraw/create" \
+-H "Origin: https://botnexumpay.com" \
+-H "Content-Type: application/json" \
+-H "X-API-Chat-Id: 0000000000" \
+-H "X-API-Credential: sua_credencial_fixa" \
+-d '{
+"method": "crypto",
+"amount": 120,
+"asset": "USDT",
+"network": "BEP20",
+"wallet_address": "0x1234567890abcdef1234567890abcdef12345678"
+}'
+Example Response
+{
+"ok": true,
+"operation_id": "6f4f7f0d-8a5a-41ca-b9f7-4f6f5f26f9f0",
+"withdraw": {
+"id": "a1b2c3d4e5f6",
+"operation_id": "6f4f7f0d-8a5a-41ca-b9f7-4f6f5f26f9f0",
+"api_id": "manual-a1b2c3d4e5f6",
+"method": "crypto",
+"status": "PROCESSING",
+"valor": 120.0,
+"valor_bruto": 124.0,
+"taxa": 4.0,
+"pix_type": "crypto_usdt_bep20",
+"pix_key": "0x1234567890abcdef1234567890abcdef12345678",
+"asset": "USDT",
+"network": "BEP20",
+"wallet_address": "0x1234567890abcdef1234567890abcdef12345678"
+},
+"account": {
+"chat_id": "0000000000",
+"status": true,
+"saldo": 876.0
+}
+}
+GET  Listar Transações
+/api/public/transactions
+Retorna o histórico de depósitos e saques do usuário autenticado.
+Autenticação por headers: X-API-Chat-Id + X-API-Credential. Authorization: Bearer também é aceito.
+Headers
+Header
+Tipo
+Obrigatório
+Descrição
+X-API-Chat-Id
+string
+sim
+Chat ID do usuário da integração.
+X-API-Credential
+string
+sim
+Credencial fixa gerada no painel.
+Query Parameters
+Parâmetro
+Tipo
+Obrigatório
+Descrição
+type
+string
+não
+Filtro:  all  (padrão),  deposit  ou  withdraw .
+limit
+number
+não
+Máximo de registros retornados. Padrão: 100. Máximo: 500.
+Campos do depósito
+Campo
+Tipo
+Descrição
+type
+string
+Sempre "deposit".
+id
+string
+tx_id da transação.
+status
+string
+PAID, PENDING, FAILED, EXPIRED ou UNKNOWN.
+amount
+number
+Valor bruto do depósito.
+fee
+number
+Taxa cobrada.
+net_amount
+number
+Valor líquido creditado.
+date
+string
+Data e hora da transação.
+source
+string
+Origem: "pix" ou "manual".
+method
+string
+Método de pagamento.
+Campos adicionais do saque
+Campo
+Tipo
+Descrição
+internal_id
+string
+ID interno do saque.
+api_id
+string
+ID retornado pelo provedor.
+asset
+string
+Ativo (ex: USDT). Null para PIX.
+network
+string
+Rede (ex: BEP20). Null para PIX.
+tx_url
+string
+Link do explorer on-chain. Null para PIX.
+Example Request
+curl -sS "https://api.botnexumpay.com/api/public/transactions?type=all&limit=50" \
+-H "Origin: https://botnexumpay.com" \
+-H "X-API-Chat-Id: 0000000000" \
+-H "X-API-Credential: sua_credencial_fixa"
+Example Response
+{
+"ok": true,
+"count": 2,
+"transactions": [
+{
+"type": "deposit",
+"id": "cmm1ikzba0kcge7n9fqa0kj1e",
+"status": "PAID",
+"amount": 25.5,
+"fee": 1.27,
+"net_amount": 24.23,
+"date": "12/03/2026 18:28:12",
+"source": "pix",
+"method": "pix"
+},
+{
+"type": "withdraw",
+"id": "w_9f95a3f6",
+"internal_id": "w_9f95a3f6",
+"api_id": "saq_123456789",
+"status": "COMPLETED",
+"amount": 100.0,
+"fee": 3.0,
+"net_amount": 97.0,
+"date": "13/03/2026 10:14:05",
+"source": "api",
+"method": "pix",
+"asset": null,
+"network": null,
+"tx_url": null
+}
+]
+}
+Docs version 2.0 - Nexum Pay Gateway
