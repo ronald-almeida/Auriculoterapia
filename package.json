@@ -1,0 +1,9 @@
+{
+  "name": "checkout-pix",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Checkout nativo com pagamento PIX (AnubisPay) para deploy na Vercel.",
+  "engines": {
+    "node": ">=18"
+  }
+}

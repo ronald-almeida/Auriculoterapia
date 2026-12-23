@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <!-- maximum-scale=1 + font-size:16px nos inputs = sem zoom automático no iPhone ao focar o campo -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Checkout seguro</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <img id="brand-logo" class="brand-logo" alt="" />
+      <span id="brand-name" class="brand-name"></span>
+      <span class="secure-badge">🔒 Ambiente seguro</span>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="grid">
+      <!-- COLUNA ESQUERDA: FORMULÁRIO -->
+      <section class="card">
+        <h1 class="card-title">Finalize sua compra</h1>
+
+        <form id="checkout-form" novalidate>
+          <h2 class="section-title">Seus dados</h2>
+
+          <div class="field">
+            <label for="name">Nome completo</label>
+            <input id="name" name="name" type="text" autocomplete="name" inputmode="text" placeholder="Seu nome completo" required />
+          </div>
+
+          <div class="field">
+            <label for="email">E-mail</label>
+            <input id="email" name="email" type="email" autocomplete="email" inputmode="email" placeholder="voce@email.com" required />
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="phone">Telefone / WhatsApp</label>
+              <input id="phone" name="phone" type="tel" autocomplete="tel" inputmode="numeric" placeholder="(11) 99999-9999" required />
+            </div>
+            <div class="field">
+              <label for="document">CPF</label>
+              <input id="document" name="document" type="text" inputmode="numeric" placeholder="000.000.000-00" required />
+            </div>
+          </div>
+
+          <!-- ORDER BUMPS -->
+          <div id="order-bumps" class="order-bumps"></div>
+
+          <button type="submit" id="submit-btn" class="pay-btn">
+            <span class="pay-btn-label">Pagar com PIX</span>
+          </button>
+
+          <p class="form-note">Pagamento processado via PIX. Aprovação na hora.</p>
+        </form>
+      </section>
+
+      <!-- COLUNA DIREITA: RESUMO -->
+      <aside class="card summary">
+        <div class="product">
+          <img id="product-image" class="product-image" alt="" />
+          <div>
+            <h2 id="product-name" class="product-name"></h2>
+            <p id="product-description" class="product-description"></p>
+          </div>
+        </div>
+
+        <div id="summary-lines" class="summary-lines"></div>
+
+        <div class="summary-total">
+          <span>Total</span>
+          <strong id="summary-total">R$ 0,00</strong>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <!-- MODAL PIX -->
+  <div id="pix-modal" class="modal" hidden>
+    <div class="modal-box">
+      <button class="modal-close" id="pix-close" aria-label="Fechar">&times;</button>
+      <div id="pix-pending">
+        <h2 class="pix-title">Pague com PIX para liberar o acesso</h2>
+        <p class="pix-amount">Valor: <strong id="pix-amount"></strong></p>
+
+        <div class="pix-qr-wrap">
+          <img id="pix-qr" class="pix-qr" alt="QR Code PIX" />
+        </div>
+
+        <label class="pix-copy-label">PIX Copia e Cola</label>
+        <div class="pix-copy-row">
+          <input id="pix-emv" class="pix-emv" type="text" readonly />
+          <button id="pix-copy-btn" class="pix-copy-btn" type="button">Copiar</button>
+        </div>
+
+        <p class="pix-timer">Expira em <span id="pix-timer">15:00</span></p>
+        <p class="pix-status"><span class="spinner"></span> Aguardando pagamento...</p>
+      </div>
+
+      <div id="pix-approved" hidden>
+        <div class="approved-check">✓</div>
+        <h2 class="pix-title">Pagamento aprovado!</h2>
+        <p>Obrigado pela sua compra. O acesso será liberado no seu e-mail.</p>
+      </div>
+
+      <div id="pix-expired" hidden>
+        <div class="expired-icon">⌛</div>
+        <h2 class="pix-title">PIX expirado</h2>
+        <p class="pix-amount">O tempo para pagamento acabou. Você pode gerar um novo PIX.</p>
+        <button id="pix-regen-same" class="pay-btn" type="button">Gerar novamente (mesmos dados)</button>
+        <button id="pix-change-data" class="pay-btn pay-btn-secondary" type="button">Trocar dados</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
