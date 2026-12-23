@@ -118,6 +118,7 @@ function draw(){
   text('due',format(active.cents))
   text('reference','Pix via AnubisPay · '+active.id)
   dialog.classList.toggle('paid',status==='APPROVED')
+  show('retry',pending && !allowed)
   show('code',allowed)
   show('qr',qr)
   show('emv-label',emv)
@@ -133,8 +134,8 @@ function draw(){
     const how=qr && emv?'Escaneie o QR Code ou copie o código para o aplicativo do seu banco.':
       qr?'Escaneie o QR Code pelo aplicativo do seu banco.':'Copie o código Pix para o aplicativo do seu banco.'
     text('instruction',allowed?how+' Confira o valor e o favorecido antes de pagar.':
-      'A AnubisPay ainda não enviou o código. Ele aparecerá aqui automaticamente. Você pode fechar esta janela e voltar em “Ver meu Pix”.')
-    text('state',allowed?'Aguardando pagamento…':'Se já pagou, não pague novamente.')
+      'O código ainda não está disponível. Vamos consultar este pedido automaticamente. Você também pode tentar agora sem gerar outra cobrança.')
+    text('state',allowed?'Aguardando pagamento…':active.ref?'Informe ao suporte a referência '+active.ref+'.':'Se já pagou, não pague novamente.')
   }else{
     text('title',finalStates[status]||'Não foi possível consultar o pedido')
     label(status==='APPROVED'?'PAGAMENTO CONFIRMADO':'VER PEDIDO')
@@ -180,6 +181,7 @@ async function poll(){
   if(!active || active.status!=='PENDING' || querying) return
   clearTimeout(timer)
   querying=true
+  el('retry').disabled=true
   const current=active
   const needCode=!hasCode()
   try{
@@ -209,6 +211,8 @@ async function poll(){
     }else if(!needCode){
       text('state','Aguardando pagamento…')
     }else if(response.ref){
+      active.ref=response.ref
+      save(active)
       text('state','Se o código não chegar, informe ao suporte a referência '+response.ref+'.')
     }
   }catch(error){
@@ -224,6 +228,7 @@ async function poll(){
     text('state','A consulta falhou. Vamos tentar de novo automaticamente. Se já pagou, não repita o pagamento.')
   }finally{
     querying=false
+    el('retry').disabled=false
     if(current===active && active.status==='PENDING')
       timer=setTimeout(poll, hasCode() || checksWithoutCode>4 ? 6000 : 2500)
   }
@@ -234,6 +239,12 @@ window.addEventListener('pageshow',event=>{if(event.persisted) poll()})
 dialog.addEventListener('close',()=>{
   if(active && ['REJECTED','CANCELLED','EXPIRED','UNVERIFIED'].includes(active.status)) release()
 })
+el('retry').onclick=async()=>{
+  if(querying || hasCode()) return
+  checksWithoutCode=0
+  text('state','Consultando o mesmo pedido…')
+  await poll()
+}
 el('close').onclick=()=>dialog.close()
 el('privacy').onclick=()=>el('policy').showModal()
 el('qr').onerror=()=>{

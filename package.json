@@ -1,7 +1,7 @@
 {
   "name":"checkout-cursos-pix",
   "private":true,
-  "version":"1.2.0",
+  "version":"1.2.1",
   "type":"module",
   "engines":{"node":"24.x"},
   "scripts":{"dev":"node --env-file-if-exists=.env.local dev.js","test":"node --test","build":"npm test"},

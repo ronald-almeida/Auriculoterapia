@@ -5,7 +5,7 @@
   "outputDirectory":"public",
   "functions":{"api/pix.js":{"maxDuration":45}},
   "headers":[{"source":"/(.*)","headers":[
-    {"key":"Content-Security-Policy","value":"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"},
+    {"key":"Content-Security-Policy","value":"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://api.anubispay.net; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"},
     {"key":"X-Content-Type-Options","value":"nosniff"},
     {"key":"Referrer-Policy","value":"no-referrer"},
     {"key":"X-Frame-Options","value":"DENY"},

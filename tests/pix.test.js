@@ -275,3 +275,30 @@ test('imagem PNG continua disponível se a consulta do mesmo pedido vier com cam
   assert.equal(result.qr,image)
   assert.equal(result.status,'PENDING')
 })
+
+test('recupera o texto de outros formatos de QR sem pedir outra cobrança',async t=>{
+  let current=tx
+  const mock=t.mock.method(globalThis,'fetch',async()=>ok(current))
+  const image=(await (await payment(post(body),env)).json()).qr
+  const emv=tx.pix.qrCode.emv
+  for(const pix of [{qrCode:{image:'https://api.qrserver.com/v1/create-qr-code?data='+emv}},
+    {qrCode:{image:'https://quickchart.io/qr?text='+emv}},
+    {qrCode:{emv:Buffer.from(emv).toString('base64')}},{qr_code:{payload:emv}},{copyPaste:emv}]){
+    current={...tx,pix}
+    const result=await (await payment(post(body),env)).json()
+    assert.equal(result.emv,emv)
+    assert.equal(result.qr,image)
+  }
+  current={...tx,pix:{qrCode:{image:image.split(',')[1]}}}
+  assert.equal((await (await payment(post(body),env)).json()).qr,image)
+  assert.equal(mock.mock.callCount(),7)
+})
+
+test('só aceita imagem remota na origem autorizada da API',async t=>{
+  let url='https://api.anubispay.net/pix/teste.png'
+  t.mock.method(globalThis,'fetch',async()=>ok({...tx,pix:{qrCode:{image:url}}}))
+  assert.equal((await (await payment(post(body),env)).json()).qr,url)
+  for(url of ['https://api.anubispay.net.example.org/image','https://api.anubispay.net@evil.example.org/qr','http://api.anubispay.net/teste.png']){
+    assert.equal((await (await payment(post(body),env)).json()).qr,undefined)
+  }
+})
