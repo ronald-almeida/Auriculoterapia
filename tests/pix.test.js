@@ -196,7 +196,7 @@ test('aceita a transação direto na resposta, sem o campo data',async t=>{
 test('o erro informa um código de diagnóstico sem dados pessoais',async t=>{
   const semPix={...tx,customerEmail:body.email,pix:{qrCode:{emv:null}}}
   const cases=[
-    [refuse(502),{found:semPix},'502/SEMPIX(qrCode)'],
+    [refuse(502),{found:semPix},'502/SEMPIX(qrCode)/R502'],
     [refuse(502),{after:999},'502/NAOACHOU0'],
     [hang,{found:{...tx,amount:1}},'TEMPO/DIFERENTE(amount)'],
     [()=>new Response('<b>erro</b>'),{after:999},'NAOJSON/NAOACHOU0'],
@@ -226,4 +226,29 @@ test('recupera o copia e cola mesmo em outro campo ou só na listagem',async t=>
     assert.equal((await result.json()).emv,emv)
     t.mock.restoreAll()
   }
+})
+test('sem código na consulta, repete uma única vez a mesma criação com a mesma chave',async t=>{
+  for(const [second,status,posts] of [[tx,200,2],[{...tx,id:'txn_segunda'},502,2]]){
+    const sent=[]
+    t.mock.method(console,'error',()=>{})
+    t.mock.method(globalThis,'fetch',async(url,opts)=>{
+      if(opts.method==='POST'){
+        sent.push([opts.headers['Idempotency-Key'],opts.body])
+        return sent.length===1?refuse(502)():Response.json({success:true,data:second},{status:201})
+      }
+      const {pix,...bare}=tx
+      return Response.json({success:true,data:url.includes('?')?[bare]:bare})
+    })
+    const result=await payment(post(body),fast)
+    assert.equal(result.status,status)
+    assert.equal(sent.length,posts)
+    assert.deepEqual(sent[0],sent[1])
+    t.mock.restoreAll()
+  }
+})
+test('lê o código da URL do gerador de QR sem acessá-la',async t=>{
+  const emv=tx.pix.qrCode.emv
+  const mock=provider(t,{...tx,pix:{qrCode:{emv:null,image:'https://api.qrserver.com/v1/create-qr-code/?size=300x300&data='+encodeURIComponent(emv)}}})
+  assert.equal((await (await payment(post(body),env)).json()).emv,emv)
+  assert.equal(mock.mock.callCount(),1)
 })
