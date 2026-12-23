@@ -193,3 +193,37 @@ test('aceita a transação direto na resposta, sem o campo data',async t=>{
   assert.equal(result.status,200)
   assert.equal((await result.json()).emv,tx.pix.qrCode.emv)
 })
+test('o erro informa um código de diagnóstico sem dados pessoais',async t=>{
+  const semPix={...tx,customerEmail:body.email,pix:{qrCode:{emv:null}}}
+  const cases=[
+    [refuse(502),{found:semPix},'502/SEMPIX(qrCode)'],
+    [refuse(502),{after:999},'502/NAOACHOU0'],
+    [hang,{found:{...tx,amount:1}},'TEMPO/DIFERENTE(amount)'],
+    [()=>new Response('<b>erro</b>'),{after:999},'NAOJSON/NAOACHOU0'],
+    [()=>Response.json({success:true,data:{transactionId:body.email}}),{after:999},'FORMATO(success,data>transactionId)/NAOACHOU0']
+  ]
+  for(const [create,options,expected] of cases){
+    uncertain(t,create,options)
+    const result=await payment(post(body),fast)
+    const {error}=await result.json()
+    assert.equal(result.status,502)
+    assert.ok(error.endsWith('Código: '+expected),error)
+    assert.ok(!error.includes(body.email))
+    t.mock.restoreAll()
+  }
+})
+test('recupera o copia e cola mesmo em outro campo ou só na listagem',async t=>{
+  const emv=tx.pix.qrCode.emv
+  const bare={...tx,pix:null,paymentMethod:'PIX',amount:'462.12'}
+  for(const [detail,listed] of [[{...bare,qrCode:emv},{}],[{...bare,pix:{qrCode:emv}},{}],[bare,{qrCode:{emv}}]]){
+    t.mock.method(console,'error',()=>{})
+    t.mock.method(globalThis,'fetch',async(url,opts)=>{
+      if(opts.method==='POST') return refuse(502)()
+      return Response.json({success:true,data:url.includes('?')?[{id:tx.id,metadata:tx.metadata,...listed}]:detail})
+    })
+    const result=await payment(post(body),fast)
+    assert.equal(result.status,200)
+    assert.equal((await result.json()).emv,emv)
+    t.mock.restoreAll()
+  }
+})
