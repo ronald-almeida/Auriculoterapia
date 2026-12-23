@@ -1,90 +1,75 @@
-# Checkout PIX (nativo)
+# Entendendo Auriculoterapia • Checkout Pix
 
-Checkout próprio com pagamento **somente via PIX** (AnubisPay), pronto para
-**GitHub + Vercel**. A chave de API fica protegida no backend serverless —
-nunca é exposta no navegador.
+Este projeto publica uma página própria e duas funções Node.js na Vercel. O pagamento é processado pela AnubisPay. O checkout funciona fora da Hotmart e não cria matrículas nem envia e-mails de acesso. Combine a entrega com a equipe do curso antes de divulgar o link.
 
-## O que já está pronto
+| Seleção | Total no Pix |
+|---|---:|
+| Curso principal | R$ 295,62 |
+| Curso + Entendendo o Stiper | R$ 346,37 |
+| Curso + Entendendo os Pontos | R$ 411,37 |
+| Curso + ambos | R$ 462,12 |
 
-- ✅ Checkout responsivo, visual próprio (sem marca de terceiros)
-- ✅ **Somente PIX** via AnubisPay (QR Code + Copia e Cola)
-- ✅ Valor principal **R$ 295,62**
-- ✅ Order bump 1: **R$ 50,75** · Order bump 2: **R$ 115,75**
-- ✅ **Sem zoom no iPhone** ao focar os campos (`font-size:16px` + viewport)
-- ✅ **PIX persistente (10 min):** se o cliente sair e voltar, o PIX reaparece
-  com o tempo restante; ao expirar, botões para **gerar de novo (mesmos dados)**
-  ou **trocar dados**
-- ✅ Verificação de status por ID + webhook com validação HMAC-SHA256
+O preço anterior mostrado é de R$ 695,62. Os adicionais são opcionais e custam R$ 50,75 e R$ 115,75, respectivamente.
 
-## Estrutura
+## 1. Publicar a demonstração
 
-```
-checkout-pix/
-├── index.html            # página do checkout
-├── styles.css            # estilos
-├── app.js                # lógica do frontend (sem chaves)
-├── config.js             # <<< EDITE AQUI: marca, produto, preços
-├── assets/               # logo.png e produto.png
-├── api/
-│   ├── create-payment.js # cria a cobrança PIX
-│   ├── payment-status.js # consulta status por ID (polling)
-│   └── webhook.js        # recebe confirmação (valida HMAC)
-├── vercel.json
-├── package.json
-├── .env.example
-└── .gitignore
-```
+1. Extraia o ZIP. Crie um repositório privado no GitHub e envie todo o conteúdo extraído. Na raiz devem aparecer `package.json`, `vercel.json` e as pastas `api`, `lib`, `public` e `tests`. Não envie o ZIP como único arquivo.
+2. Na Vercel, escolha **Add New → Project** e importe o repositório. Selecione **Other**, mantenha a raiz do projeto e use Node.js 24.x. O arquivo `vercel.json` configura o build e a saída pública. Não selecione `public` como raiz do projeto.
+3. Clique em **Deploy**. Sem variáveis, a página mostra **Demonstração** e os dados do formulário permanecem no navegador. Para testar, use apenas dados fictícios. O botão **Simular compra** abre um resumo sem código pagável.
+4. Escolha o domínio definitivo. Guarde o endereço HTTPS sem barra no final. Não use a URL temporária de um deploy.
 
-## 1) Personalize (único arquivo obrigatório: `config.js`)
+## 2. Ativar cobranças
 
-Edite `config.js` com o nome da marca, nome/descrição/imagem do produto.
-Os **preços já estão preenchidos** (295,62 / 50,75 / 115,75).
-Coloque `logo.png` e `produto.png` em `assets/` (ou use URLs em `config.js`).
+Confirme que a conta da AnubisPay está autorizada a receber pela oferta, que o limite por cobrança comporta R$ 462,12 e que a identificação da venda está correta. A página utiliza Roselaine Aparecida de Oliveira Ltda e contato@roselaineoliveira.com.br. Revise os dados comerciais, a política de privacidade e as condições de entrega antes da publicação.
 
-## 2) Suba no GitHub
+Na AnubisPay, acesse **Integração → API Keys** e crie uma chave privada com permissões de leitura e escrita. Se houver restrição por IP, confira se os IPs de saída do projeto na Vercel estão autorizados.
 
-```bash
-cd checkout-pix
-git init
-git add .
-git commit -m "Checkout PIX nativo"
-git branch -M main
-git remote add origin https://github.com/SEU_USUARIO/SEU_REPO.git
-git push -u origin main
-```
+Na Vercel, abra **Settings → Environment Variables** e selecione apenas **Production**. Preencha as três variáveis e faça um novo deploy.
 
-## 3) Deploy na Vercel
+| Variável | Valor |
+|---|---|
+| `PIX_MODE` | `live` |
+| `SITE_URL` | Endereço exato da loja, como `https://comprar.exemplo.com.br`, sem barra final |
+| `ANUBIS_PRIVATE_KEY` | Chave privada da AnubisPay, marcada como sensível |
 
-1. Em vercel.com → **Add New → Project** → importe o repositório.
-2. Framework Preset: **Other** (não precisa de build).
-3. Em **Settings → Environment Variables**, adicione:
-   - `ANUBIS_API_KEY` = sua chave da AnubisPay
-   - `ANUBIS_WEBHOOK_SECRET` = seu secret do webhook (`whsec_...`)
-4. **Deploy**.
+Use apenas o domínio configurado. Redirecione outros domínios para ele na Vercel. Um domínio divergente recebe HTTP 403 ao tentar cobrar. Para voltar à demonstração, altere `PIX_MODE` para `demo` e publique novamente.
 
-## 4) Configure o webhook na AnubisPay
+**Nunca compartilhe a chave no chat, no GitHub ou no código público.** O arquivo `.env.example` contém apenas nomes e valores vazios. Aplique limites de requisições a POST /api/pix no Firewall da Vercel conforme seu tráfego. Lembre que cada aba com Pix aberto consulta o status aproximadamente dez vezes por minuto.
 
-Aponte o webhook para:
+### Como acompanhar as vendas
 
-```
-https://SEU_DOMINIO.vercel.app/api/webhook
+O botão **Comprar agora** gera a cobrança com um identificador de tentativa. O cliente pode copiar o código ou escanear o QR Code gerado localmente a partir do EMV. A consulta de status usa um token assinado com validade de 24 horas. A mesma aba pode recuperar a cobrança após recarregar a página. A página não solicita senha bancária.
+
+Acompanhe as transações no painel da AnubisPay. Confira o status **APPROVED**, o valor, o identificador do pedido e os itens antes de liberar o curso. Os dados da API incluem `metadata.order_id`, `metadata.product` e `metadata.extras` com os identificadores `stiper` e `pontos`. Em caso de timeout, confira o painel antes de iniciar outra tentativa. Nunca libere o curso com base em uma captura de tela.
+
+## 3. Opcional • Registrar eventos com a página fechada
+
+A consulta de status funciona sem banco de dados. Para também registrar notificações, conecte um banco Upstash Redis ao projeto pela Vercel Marketplace ou pelo Upstash. Cadastre as duas variáveis em **Production** e publique novamente.
+
+- `UPSTASH_REDIS_REST_URL` recebe o endpoint HTTPS REST do banco.
+- `UPSTASH_REDIS_REST_TOKEN` recebe o token REST com escrita. Marque-o como sensível.
+
+Com apenas uma das duas variáveis preenchida, o checkout bloqueia novas cobranças. Com ambas preenchidas, o servidor envia `webhookUrl` na criação de cada Pix novo. O endereço é `SITE_URL/api/webhook` e precisa aceitar POST por HTTPS na porta 443, sem redirecionamento nem proteção por login. Não é preciso cadastrar esse endereço como webhook do painel. As assinaturas de painel seguem outra regra.
+
+O servidor verifica **X-Webhook-Signature** com HMAC-SHA256 sobre o corpo bruto usando a chave derivada por transação, consulta a AnubisPay e confere o pedido e o valor. Cada evento confirmado é gravado uma vez em `pix:event:<id do evento>` por 90 dias, sem nome, documento, e-mail ou telefone. Os eventos não substituem a consulta do status atual para entrega. Na rotação, mantenha a chave anterior temporariamente em `ANUBIS_PREVIOUS_PRIVATE_KEY` enquanto houver cobranças ou reenvios antigos.
+
+## 4. Testes e manutenção
+
+Com Node.js 24, execute na raiz do projeto
+
+```sh
+npm ci
+npm run build
+npm run dev
 ```
 
-No `api/webhook.js` há um trecho marcado para você liberar o acesso / enviar
-e-mail quando o pagamento for aprovado.
+Abra [localhost na porta 3000](http://localhost:3000). O build executa testes com respostas simuladas. Nenhum teste emite cobrança real. O servidor local é destinado à demonstração.
 
-## Teste local (opcional)
+Antes de divulgar a loja, valide em um iPhone físico, teste o QR e o Copia e Cola em uma operação autorizada, confira o favorecido e valide o registro no painel. Os campos de entrada têm 16 px e o zoom manual permanece disponível.
 
-```bash
-npm i -g vercel
-vercel dev
-```
+- Preços e validações ficam em `public/catalog.js`. Ao alterar preços, revise também o HTML inicial, a faixa promocional e os testes.
+- Conteúdo, contato e artes ficam em `public/index.html` e `public/assets`.
+- Integração e validação ficam em `lib/payments.js`. Os endpoints da Vercel ficam em `api/`.
+- O checkout não importa cookies de rastreamento nem scripts da página de referência.
 
-Crie um `.env.local` a partir do `.env.example` com suas chaves.
-
-## ⚠️ Confira no OpenAPI
-
-O endpoint de **consulta de status por ID** foi assumido como
-`GET /payments/transactions/{id}`. Confirme em
-<https://docs.anubispay.net/openapi.json> e ajuste `api/payment-status.js`
-se o caminho ou o campo de status forem diferentes.
+Documentação oficial da AnubisPay — [Autenticação](https://docs.anubispay.net/autenticacao) · [Criar cobrança](https://docs.anubispay.net/criar-cobranca-pix) · [Consultar transação](https://docs.anubispay.net/buscar-transacao) · [Webhook por cobrança](https://docs.anubispay.net/webhook-por-cobranca)

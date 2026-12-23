@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Entendendo Auriculoterapia | Finalizar compra</title>
+  <meta name="robots" content="noindex,nofollow">
+  <link rel="icon" href="/assets/curso.webp">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+<svg class="icons" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 15v2"/></symbol>
+  <symbol id="tag" viewBox="0 0 24 24"><path d="M3 3h9l9 9-9 9-9-9z"/><circle cx="8" cy="8" r="1.3"/></symbol>
+  <symbol id="pix" viewBox="0 0 24 24"><path d="M4 6.8h2.4c.8 0 1.4.3 2 .9l3.1 3.1q.5.5 1 0l3.1-3.1c.6-.6 1.2-.9 2-.9H20M4 17.2h2.4c.8 0 1.4-.3 2-.9l3.1-3.1q.5-.5 1 0l3.1 3.1c.6.6 1.2.9 2 .9H20"/><rect x="4" y="4" width="16" height="16" rx="3" transform="rotate(45 12 12)"/></symbol>
+  <symbol id="shield" viewBox="0 0 24 24"><path d="m12 2 8 3v6q0 7-8 11-8-4-8-11V5zM8.5 12l2.5 2.5 4.5-5"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
+  <symbol id="bag" viewBox="0 0 24 24"><path d="M4 7h16l1 14H3zM8 10V6a4 4 0 1 1 8 0v4"/></symbol>
+</svg>
+<header><svg class="icon"><use href="#tag"/></svg><span><b>R$ 400,00 de desconto</b> no pagamento via Pix</span></header>
+<main>
+  <img class="banner" src="/assets/banner.webp" width="1024" height="273" alt="Entendendo Auriculoterapia 1.0. Avaliação auricular do iniciante ao avançado.">
+  <article>
+    <section class="product">
+      <img src="/assets/curso.webp" width="80" height="80" alt="">
+      <div class="name">
+        <h1>Entendendo Auriculoterapia</h1>
+        <p>Autor: Roselaine Aparecida de Oliveira Ltda</p>
+      </div>
+      <div class="price"><del>R$ 695,62</del><div><strong id="price">R$ 295,62</strong> <span>via Pix</span></div></div>
+    </section>
+    <div id="notice" hidden></div>
+    <noscript>Ative o JavaScript para calcular o pedido e gerar o Pix.</noscript>
+    <form id="checkout" novalidate>
+      <div class="left">
+        <h2><span class="step">1</span>Dados pessoais</h2>
+        <div class="fields">
+          <label>Seu e-mail<input id="email" type="email" autocomplete="email" placeholder="Digite seu e-mail" maxlength="254" required></label>
+          <label>Confirme seu e-mail<input id="confirm" type="email" autocomplete="off" placeholder="Digite novamente seu e-mail" maxlength="254" required></label>
+          <label>Nome completo<input id="name" autocomplete="name" placeholder="Digite seu nome completo" maxlength="120" required></label>
+          <label>CPF/CNPJ<input id="document" inputmode="numeric" autocomplete="off" placeholder="Digite seu CPF ou CNPJ" maxlength="18" required></label>
+          <label>Celular<span class="phone"><span>🇧🇷 +55</span><input id="phone" type="tel" autocomplete="tel-national" placeholder="(00) 00000-0000" maxlength="20" required></span></label>
+        </div>
+        <h2><span class="step">2</span>Forma de pagamento</h2>
+        <div class="method">
+          <svg class="icon"><use href="#pix"/></svg><div><b>Pix</b><p>QR Code ou Pix Copia e Cola</p></div>
+          <svg class="icon chosen" aria-label="Selecionado"><use href="#check"/></svg>
+        </div>
+        <p class="explain">Ao finalizar, você receberá o código Pix da AnubisPay para pagar pelo aplicativo do seu banco.</p>
+      </div>
+      <div class="right">
+        <h2><svg class="icon"><use href="#bag"/></svg>Aproveite e compre junto</h2>
+        <label class="bump">
+          <img src="/assets/stiper.png" width="72" height="72" alt="">
+          <span><b>Entendendo o Stiper</b><small>Potencialize seus resultados com STIPER</small>
+          <span class="value" id="price-stiper">R$ 50,75</span></span>
+          <span class="add"><input type="checkbox" value="stiper"><span>Adicionar produto</span></span>
+        </label>
+        <label class="bump">
+          <img src="/assets/pontos.png" width="72" height="72" alt="">
+          <span><b>Entendendo os Pontos</b><small>Especialização em Pontos Auriculares</small>
+          <span class="value" id="price-pontos">R$ 115,75</span></span>
+          <span class="add"><input type="checkbox" value="pontos"><span>Adicionar produto</span></span>
+        </label>
+        <h2 class="summary">Detalhes da compra</h2>
+        <div id="rows"></div>
+        <div class="total" aria-live="polite">Total via Pix <strong id="total">R$ 295,62</strong></div>
+        <button id="buy" disabled><svg class="icon"><use href="#lock"/></svg><span>Comprar agora</span></button>
+        <p class="secure"><svg class="icon"><use href="#shield"/></svg>Pagamento via Pix processado pela AnubisPay</p>
+        <p id="error" role="alert"></p>
+      </div>
+    </form>
+    <div class="contact">
+      <div>Tem dúvidas sobre o produto? <a href="mailto:contato@roselaineoliveira.com.br">contato@roselaineoliveira.com.br</a></div>
+      <button type="button" id="privacy">Privacidade</button>
+    </div>
+  </article>
+  <section class="stories">
+    <h2>Veja o que dizem nossos alunos</h2>
+    <div>
+      <img loading="lazy" width="971" height="800" src="/assets/extra1.webp" alt="Depoimento de aluna que concluiu os módulos e destaca a generosidade da professora.">
+      <img loading="lazy" width="964" height="1067" src="/assets/extra2.webp" alt="Depoimento de Michely sobre os conteúdos do curso e a segurança para realizar atendimentos.">
+      <img loading="lazy" width="1024" height="548" src="/assets/extra3.webp" alt="Depoimento de Claudia sobre a didática do curso.">
+    </div>
+  </section>
+  <footer>Entendendo Auriculoterapia · Roselaine Aparecida de Oliveira Ltda</footer>
+</main>
+<dialog id="payment" aria-labelledby="title">
+  <h2 id="title">Pague com Pix</h2>
+  <strong id="due"></strong>
+  <p id="instruction"></p>
+  <div id="code">
+    <img id="qr" width="252" height="252" alt="QR Code para pagamento via Pix">
+    <label>Pix Copia e Cola<input id="emv" readonly></label>
+    <button type="button" id="copy">Copiar código Pix</button>
+  </div>
+  <p id="state" role="status"></p>
+  <small id="reference"></small>
+  <button class="plain" id="close">Fechar</button>
+</dialog>
+<dialog id="policy" aria-labelledby="policy-title">
+  <h2 id="policy-title">Privacidade</h2>
+  <p>Roselaine Aparecida de Oliveira Ltda usa seu nome, CPF ou CNPJ, celular e e-mail para identificar o pedido e processar o Pix com a AnubisPay. Na demonstração, os dados ficam apenas nesta página.</p>
+  <p>Seu navegador mantém uma referência temporária da cobrança nesta aba para consultar o pagamento. O registro de eventos, quando ativo, guarda os identificadores do pedido, produtos, valor e situação por até 90 dias. Os registros da AnubisPay seguem as regras do serviço.</p>
+  <p>Para solicitar acesso, correção ou exclusão de dados, escreva para <a href="mailto:contato@roselaineoliveira.com.br">contato@roselaineoliveira.com.br</a>.</p>
+  <form method="dialog"><button>Fechar</button></form>
+</dialog>
+</body>
+</html>
