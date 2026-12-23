@@ -115,3 +115,13 @@ dialog p{margin:14px 0;color:var(--gray)}
   .price strong{font-size:20px}header{font-size:12px}.secure{font-size:11px}
   .bump img{width:57px;height:57px}.bump b{font-size:14px}
 }
+
+#state:empty{display:none}
+#payment .plain{padding:8px}
+#payment.paid #state{color:var(--green)}
+#payment.paid #title{color:var(--green)}
+@media(max-width:480px){
+  #payment{padding:20px 16px}
+  #payment #qr{width:min(236px,100%)}
+  #payment #instruction{margin:10px 0}
+}

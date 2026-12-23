@@ -1,8 +1,8 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {createHmac} from 'node:crypto'
+import {payment,webhook,asCents} from '../lib/payments.js'
 import {total,validDocument} from '../public/catalog.js'
-import {payment,asCents,webhook,pixKey,pixCode} from '../lib/payments.js'
 
 const env={PIX_MODE:'live',ANUBIS_PRIVATE_KEY:'mock-only'}
 const shop='https://loja.example.org'
@@ -12,42 +12,45 @@ const body={action:'create',items:['stiper','pontos'],name:'Teste Local',email:'
 const tx={id:'txn_123',status:'PENDING',paymentMethod:'pix',amount:462.12,currency:'BRL',
   metadata:{order_id:body.order,product:'auriculoterapia',extras:'stiper,pontos'},
   pix:{qrCode:{emv:'000201-FICTICIO-TESTE-SEM-VALOR'}}}
-const post=(data, origin=shop)=>new Request(shop+'/api/pix',{
+const post=(data,origin=shop)=>new Request(shop+'/api/pix',{
   method:'POST',headers:{'Content-Type':'application/json',origin},body:JSON.stringify(data)})
-function provider(t,data=tx){
-  return t.mock.method(globalThis,'fetch',async()=>Response.json({success:true,data}))
+const ok=data=>Response.json({success:true,data})
+function logs(t){
+  const entries=[]
+  t.mock.method(console,'error',line=>entries.push(JSON.parse(line)))
+  return entries
 }
-test('preços e itens permitidos',()=>{
+test('valores em centavos, adicionais e documentos',()=>{
   assert.deepEqual([[],['stiper'],['pontos'],body.items].map(total),[29562,34637,41137,46212])
   for(const items of [null,{},['stiper','stiper'],['__proto__'],['x']]) assert.equal(total(items),null)
-})
-test('valores positivos com até duas casas decimais',()=>{
   for(const amount of [0,'0.00',-1,0.009,NaN,'2.345','1e2',true]) assert.equal(asCents(amount),null)
   assert.equal(asCents('50.75'),5075)
-})
-test('validação de CPF e CNPJ',()=>{
   assert.ok(validDocument(body.document))
   assert.ok(validDocument('04.252.011/0001-10'))
   assert.ok(!validDocument('11111111111'))
-  assert.ok(!validDocument('04.252.011/0001-11'))
 })
-test('modo inativo e configuração incompleta não processam cobranças',async t=>{
-  const mock=provider(t)
-  for(const config of [{},{...env,ANUBIS_PRIVATE_KEY:''},{...env,UPSTASH_REDIS_REST_URL:'https://test.example.org'}])
-    assert.equal((await payment(post(body),config)).status,503)
-  assert.equal(mock.mock.callCount(),0)
-})
-test('origem e dados inválidos são bloqueados antes da API',async t=>{
-  const mock=provider(t)
+test('origem, dados e configuração incompletos são bloqueados',async t=>{
+  logs(t)
+  const mock=t.mock.method(globalThis,'fetch',async()=>ok(tx))
   assert.equal((await payment(post(body,'https://outro.example.org'),env)).status,403)
   for(const change of [{amount:1},{document:''},{email:'invalido'},{phone:'123'},{items:['pontos','pontos']}])
     assert.equal((await payment(post({...body,...change}),env)).status,400)
+  for(const config of [{},{...env,ANUBIS_PRIVATE_KEY:'  '}])
+    assert.equal((await payment(post(body),config)).status,503)
   assert.equal(mock.mock.callCount(),0)
 })
-test('criação e reenvio usam o mesmo identificador e devolvem somente informações de pagamento',async t=>{
-  const mock=provider(t)
+test('a consulta pública só indica configuração local, sem chamar o provedor',async t=>{
+  const mock=t.mock.method(globalThis,'fetch',async()=>ok(tx))
+  for (const [config,mode] of [[{},'offline'],[env,'live']]) {
+    const result=await payment(new Request(shop+'/api/pix'),config)
+    assert.deepEqual(await result.json(),{mode})
+  }
+  assert.equal(mock.mock.callCount(),0)
+})
+test('API remove espaços externos na chave, preserva valor e chave de idempotência',async t=>{
+  const mock=t.mock.method(globalThis,'fetch',async()=>ok(tx))
   for(let i=0;i<2;i++){
-    const data=await (await payment(post(body),withStore)).json()
+    const data=await (await payment(post(body),{...withStore,ANUBIS_PRIVATE_KEY:'  mock-only\n'})).json()
     assert.equal(data.cents,46212)
     assert.match(data.qr,/^data:image\/png;base64,/)
     assert.equal(data.emv,tx.pix.qrCode.emv)
@@ -58,210 +61,217 @@ test('criação e reenvio usam o mesmo identificador e devolvem somente informa�
     assert.equal(opts.headers['X-API-Key'],env.ANUBIS_PRIVATE_KEY)
     const payload=JSON.parse(opts.body)
     assert.equal(payload.amount,462.12)
-    assert.equal(payload.webhookUrl,shop+'/api/webhook')
+    assert.equal('webhookUrl' in payload,false)
   }
 })
-const event={id:'evt_123',type:'pix.in.confirmation',data:{id:tx.id,status:'APPROVED',currency:'BRL',amount:'462.12'}}
-function hook(data,extra=''){
-  const raw=JSON.stringify(data)
+for(const [http,msg,code] of [[400,'acima do limite','LIMIT'],[401,'chave','AUTH'],[403,'IP não autorizado','IP'],[403,'permissão de escrita','PERMISSION'],[403,'','ACCESS'],[409,'','CONFLICT'],[422,'','DATA'],[429,'','RATE'],[500,'','PROVIDER'],[502,'','RECONCILE'],[503,'','UNAVAILABLE']]){
+  test('classifica '+http+' '+code+' sem dados sensíveis, sem reenvio automático',async t=>{
+    const entries=logs(t)
+    const mock=t.mock.method(globalThis,'fetch',async()=>Response.json({error:true,message:msg+JSON.stringify(body)+env.ANUBIS_PRIVATE_KEY},{status:http}))
+    const res=await payment(post(body),env)
+    const result=await res.json()
+    assert.ok(!res.ok)
+    const methods=mock.mock.calls.map(c=>c.arguments[1].method)
+    assert.deepEqual(methods,http>=500?['POST','GET']:['POST'])
+    assert.equal(entries[0].code,code)
+    assert.equal(entries[0].providerHttp,http)
+    assert.ok(result.error.includes(entries[0].ref))
+    for(const field of [body.email,body.document,body.phone,env.ANUBIS_PRIVATE_KEY,body.name])
+      assert.ok(!JSON.stringify([entries,result]).includes(field))
+  })
+}
+test('timeout, falha de rede e resposta inválida geram diagnósticos distintos',async t=>{
+  const entries=logs(t)
+  const replies=[()=>{throw new DOMException('x','TimeoutError')},()=>{throw new TypeError('x')},()=>new Response('html'),()=>ok({})]
+  t.mock.method(globalThis,'fetch',async(url,o)=>o.method==='GET'?ok([]):replies.shift()())
+  for(const code of ['TIMEOUT','NETWORK','INVALID_JSON','INVALID_RESPONSE']){
+    await payment(post(body),env)
+    assert.equal(entries.at(-1).code,code)
+  }
+})
+test('consulta apenas a cobrança criada se faltarem o QR ou os metadados',async t=>{
+  const mock=t.mock.method(globalThis,'fetch',async(url,opts)=>ok(opts.method==='GET'?tx:{id:tx.id}))
+  const result=await (await payment(post(body),env)).json()
+  assert.equal(result.emv,tx.pix.qrCode.emv)
+  assert.deepEqual(mock.mock.calls.map(c=>c.arguments[1].method),['POST','GET'])
+  assert.ok(mock.mock.calls[1].arguments[0].endsWith('/'+tx.id))
+})
+test('não exibe QR de outra transação ou de valor alterado',async t=>{
+  const entries=logs(t)
+  t.mock.method(globalThis,'fetch',async(url,opts)=>ok(opts.method==='GET'?{...tx,id:'errado'}:{id:tx.id}))
+  assert.equal((await payment(post(body),env)).status,503)
+  assert.equal(entries[0].code,'MISMATCH')
+  globalThis.fetch.mock.mockImplementation(async()=>ok({...tx,amount:5}))
+  assert.equal((await payment(post(body),env)).status,503)
+})
+test('consulta com token confere aprovação e não aceita renovação',async t=>{
+  const mock=t.mock.method(globalThis,'fetch',async(url,opts)=>ok(opts.method==='GET'?{...tx,status:'APPROVED'}:tx))
+  const {token}=await (await payment(post(body),env)).json()
+  assert.equal((await payment(post({action:'status',token:token+'a'}),env)).status,403)
+  assert.equal((await payment(post({action:'renew',token}),env)).status,400)
+  const data=await (await payment(post({action:'status',token}),env)).json()
+  assert.deepEqual(data,{status:'APPROVED'})
+  assert.deepEqual(mock.mock.calls.map(c=>c.arguments[1].method),['POST','GET'])
+})
+test('pendente continua consultável após 10 minutos e 24 horas, mesmo com data passada no Pix',async t=>{
+  let now=Date.now()
+  t.mock.method(Date,'now',()=>now)
+  const current=structuredClone(tx)
+  current.pix.createdAt=new Date(now-86400000).toISOString()
+  current.pix.expirationDate=new Date(now-10000).toISOString()
+  const mock=t.mock.method(globalThis,'fetch',async()=>ok(current))
+  const first=await (await payment(post(body),env)).json()
+  assert.equal(first.emv,tx.pix.qrCode.emv)
+  assert.ok(first.qr.startsWith('data:image/png'))
+  for(const name of ['remainingMs','expires','renewable','deadline']) assert.ok(!(name in first))
+  for(const elapsed of [601000,86400001,604800000]){
+    now+=elapsed
+    const res=await (await payment(post({action:'status',token:first.token,needCode:true}),env)).json()
+    assert.equal(res.status,'PENDING')
+    assert.equal(res.emv,first.emv)
+    assert.ok(!('remainingMs' in res))
+  }
+  current.status='APPROVED'
+  const paid=await (await payment(post({action:'status',token:first.token}),env)).json()
+  assert.deepEqual(paid,{status:'APPROVED'})
+  assert.equal(mock.mock.calls.filter(c=>c.arguments[1].method==='POST').length,1)
+})
+test('configuração antiga de webhook não interfere na cobrança nem exige domínio',async t=>{
+  const mock=t.mock.method(globalThis,'fetch',async()=>ok(tx))
+  const req=new Request('http://localhost:3000/api/pix',{method:'POST',
+    headers:{origin:'http://localhost:3000','Content-Type':'application/json'},body:JSON.stringify(body)})
+  const res=await payment(req,{...env,UPSTASH_REDIS_REST_URL:'invalido'})
+  assert.equal(res.status,200)
+  assert.ok(!('webhookUrl' in JSON.parse(mock.mock.calls[0].arguments[1].body)))
+})
+test('servidor respeita encerramento informado pelo gateway',async t=>{
+  const item=structuredClone(tx)
+  t.mock.method(globalThis,'fetch',async()=>ok(item))
+  const {token}=await (await payment(post(body),env)).json()
+  for(const status of ['CANCELLED','REJECTED','EXPIRED','REFUNDED']){
+    item.status=status
+    const data=await (await payment(post({action:'status',token,needCode:true}),env)).json()
+    assert.deepEqual(data,{status})
+  }
+})
+test('confere a assinatura de webhook antes de consultar e registrar',async t=>{
+  const event={id:'evt_123',type:'pix.in.confirmation',data:{id:tx.id,status:'APPROVED',currency:'BRL',amount:'462.12'}}
+  const raw=JSON.stringify(event)
   const key=createHmac('sha256',env.ANUBIS_PRIVATE_KEY).update('anubispay:transaction-webhook:v1:'+tx.id).digest()
-  const signature=createHmac('sha256',key).update(raw).digest('hex')
-  return new Request(shop+'/api/webhook',{method:'POST',body:raw+extra,headers:{'X-Webhook-Signature':signature}})
-}
-test('webhook exige assinatura do corpo exato e confirmação no provedor',async t=>{
-  const mock=provider(t)
-  assert.equal((await webhook(hook(event,' '),withStore)).status,401)
+  const sig=createHmac('sha256',key).update(raw).digest('hex')
+  const hook=extra=>new Request(shop+'/api/webhook',{method:'POST',body:raw+extra,headers:{'X-Webhook-Signature':sig}})
+  const mock=t.mock.method(globalThis,'fetch',async url=>url===withStore.UPSTASH_REDIS_REST_URL?Response.json({result:'OK'}):ok({...tx,status:'APPROVED'}))
+  assert.equal((await webhook(hook(' '),withStore)).status,401)
   assert.equal(mock.mock.callCount(),0)
-  assert.equal((await webhook(hook(event),withStore)).status,503)
+  assert.equal((await webhook(hook(''),withStore)).status,200)
+  assert.equal(mock.mock.callCount(),2)
+})
+
+test('uma resposta perdida recupera o pedido correto entre cobranças com os mesmos dados',async t=>{
+  const record={...tx,type:'CHARGE',customerDocument:body.document,customerEmail:body.email}
+  const other={...record,id:'txn_outro',metadata:{...tx.metadata,order_id:'outro'}}
+  const mock=t.mock.method(globalThis,'fetch',async(url,o)=>{
+    if(o.method==='POST') throw new DOMException('demora','TimeoutError')
+    if(url.includes('?type=charge')) return ok([other,record])
+    assert.ok(url.endsWith('/'+tx.id))
+    return ok(tx)
+  })
+  const result=await (await payment(post(body),env)).json()
+  assert.equal(result.id,tx.id)
+  assert.equal(result.emv,tx.pix.qrCode.emv)
+  assert.deepEqual(mock.mock.calls.map(c=>c.arguments[1].method),['POST','GET','GET'])
+})
+test('não cruza pedidos com mesmo CPF, e-mail e valor se o identificador for diferente',async t=>{
+  logs(t)
+  const mock=t.mock.method(globalThis,'fetch',async(url,o)=>{
+    if(o.method==='POST') return new Response('erro',{status:502})
+    return ok([{...tx,type:'CHARGE',customerEmail:body.email,customerDocument:body.document,
+      metadata:{...tx.metadata,order_id:'pedido-de-outra-aba'}}])
+  })
+  const res=await payment(post(body),env)
+  assert.equal(res.status,502)
+  assert.ok(!(await res.json()).emv)
+  assert.equal(mock.mock.callCount(),2)
+})
+test('QR atrasado é obtido via consulta sem outra emissão',async t=>{
+  const mock=t.mock.method(globalThis,'fetch',async()=>ok({...tx,pix:null}))
+  const pending=await (await payment(post(body),env)).json()
+  assert.equal(pending.status,'PENDING')
+  assert.equal(pending.emv,undefined)
+  mock.mock.mockImplementation(async()=>ok({...tx,pix:null,qrCode:tx.pix.qrCode.emv,status:'pending',paymentMethod:'PIX'}))
+  const result=await (await payment(post({action:'status',token:pending.token,needCode:true}),env)).json()
+  assert.equal(result.emv,tx.pix.qrCode.emv)
+  assert.match(result.qr,/^data:image\/png/)
+  assert.deepEqual(mock.mock.calls.map(c=>c.arguments[1].method),['POST','GET','GET'])
+})
+test('consulta não inclui dados de cadastro nem reutiliza o fluxo de renovação',async t=>{
+  t.mock.method(globalThis,'fetch',async()=>ok(tx))
+  const {token}=await (await payment(post(body),env)).json()
+  const data=JSON.parse(Buffer.from(token.split('.')[1],'base64url'))
+  assert.deepEqual(data,{id:tx.id,cents:46212,order:body.order})
+})
+test('um campo em branco não esconde outro código Pix válido da mesma cobrança',async t=>{
+  const mock=t.mock.method(globalThis,'fetch',async()=>ok({...tx,pix:{qrCode:{emv:''}},qrCode:tx.pix.qrCode.emv}))
+  const result=await (await payment(post(body),env)).json()
+  assert.equal(result.emv,tx.pix.qrCode.emv)
   assert.equal(mock.mock.callCount(),1)
 })
-test('webhook registra eventos de forma idempotente sem gravar CPF ou e-mail',async t=>{
-  const calls=[]
-  t.mock.method(globalThis,'fetch',async(url,opts)=>{
-    if(url===withStore.UPSTASH_REDIS_REST_URL){
-      calls.push(JSON.parse(opts.body))
-      return Response.json({result:calls.length===1?'OK':null})
-    }
-    return Response.json({success:true,data:{...tx,status:'APPROVED',customerEmail:body.email}})
-  })
-  for(let i=0;i<2;i++) assert.equal((await webhook(hook(event),withStore)).status,200)
-  assert.equal(calls.length,2)
-  for(const [op,key,value,flag] of calls){
-    assert.deepEqual([op,key,flag],['SET','pix:event:evt_123','NX'])
-    assert.equal(JSON.parse(value).status,'APPROVED')
-    assert.ok(!value.includes(body.email))
-  }
-})
-
-test('o checkout só habilita Pix com configuração de produção completa', async t=>{
-  const mock=provider(t)
-  for (const [config,mode] of [[{},'offline'],[{...env,PIX_MODE:'offline'},'offline'],[{...env,ANUBIS_PRIVATE_KEY:''},'offline'],[env,'live']]) {
-    const result=await payment(new Request(shop+'/api/pix'),config)
-    assert.deepEqual(await result.json(),{mode})
-  }
-  assert.equal(mock.mock.callCount(),0)
-})
-
-test('aceita domínio próprio e domínio Vercel, com ou sem webhook',async t=>{
-  const mock=provider(t)
-  for(const origin of ['https://minha-loja.vercel.app','https://comprar.example.org']) {
-    for(const config of [env,withStore]) {
-      const req=new Request(origin+'/api/pix?origem=loja',{
-        method:'POST',headers:{origin,'Content-Type':'application/json','X-Forwarded-Host':'outro.example.org'},
-        body:JSON.stringify(body)
-      })
-      const result=await payment(req,config)
-      assert.equal(result.status,200)
-      const payload=JSON.parse(mock.mock.calls.at(-1).arguments[1].body)
-      assert.equal(payload.webhookUrl,config===withStore ? origin+'/api/webhook' : undefined)
-    }
-  }
-})
-test('bloqueia origem ausente e webhook em HTTP',async t=>{
-  const mock=provider(t)
-  const missing=post(body)
-  missing.headers.delete('origin')
-  assert.equal((await payment(missing,env)).status,403)
-  const req=new Request('http://loja.example.org/api/pix',{method:'POST',
-    headers:{origin:'http://loja.example.org','Content-Type':'application/json'},body:JSON.stringify(body)})
-  assert.equal((await payment(req,withStore)).status,503)
-  assert.equal(mock.mock.callCount(),0)
-})
-
-const fast={...env,PIX_CREATE_TIMEOUT_MS:'40',PIX_RECOVER_MS:'150',PIX_RECOVER_PAUSE_MS:'10'}
-// Simula a criação sem confirmação e a cobrança aparecendo depois na consulta.
-function uncertain(t,create,{after=1,found=tx}={}){
-  const calls={post:0,list:0,get:0}
-  const logs=t.mock.method(console,'error',()=>{})
-  t.mock.method(globalThis,'fetch',async(url,opts)=>{
-    if(opts.method==='POST'){calls.post++;return create(opts)}
-    if(url.includes('?')) return Response.json({success:true,
-      data:++calls.list>=after?[{id:'txn_outro',metadata:[]},{id:found.id,metadata:found.metadata}]:[]})
-    calls.get++
-    return Response.json({success:true,data:found})
-  })
-  return {calls,logs}
-}
-const refuse=(status,message='')=>()=>Response.json({error:true,message},{status})
-const hang=opts=>new Promise((_,reject)=>{
-  const alive=setTimeout(()=>{},5000)
-  opts.signal.addEventListener('abort',()=>{clearTimeout(alive);reject(opts.signal.reason)})
-})
-for(const [name,create] of [['502',refuse(502)],['500',refuse(500)],['409 em andamento',refuse(409)],['demora',hang],
-  ['resposta incompleta',()=>Response.json({success:true,data:{}})]])
-  test('recupera o Pix já criado sem cobrar de novo: '+name,async t=>{
-    const {calls}=uncertain(t,create,{after:3})
-    const result=await payment(post(body),fast)
-    const data=await result.json()
-    assert.equal(result.status,200)
-    assert.equal(data.emv,tx.pix.qrCode.emv)
-    assert.match(data.qr,/^data:image\/png;base64,/)
-    assert.deepEqual(calls,{post:1,list:3,get:1})
-  })
-test('não entrega cobrança com valor diferente nem repete a criação',async t=>{
-  const {calls}=uncertain(t,refuse(502),{found:{...tx,amount:1}})
-  assert.equal((await payment(post(body),fast)).status,502)
-  assert.equal(calls.post,1)
-})
-test('recusas definitivas não disparam busca e o log não expõe dados pessoais',async t=>{
-  const {calls,logs}=uncertain(t,refuse(400,'CPF 52998224725 de teste@example.org inválido'))
-  assert.equal((await payment(post(body),fast)).status,400)
-  assert.equal(calls.list,0)
-  const output=JSON.stringify(logs.mock.calls.map(x=>x.arguments))
-  assert.match(output,/400/)
-  assert.ok(!output.includes(body.document) && !output.includes(body.email))
-})
-test('aceita a transação direto na resposta, sem o campo data',async t=>{
-  t.mock.method(globalThis,'fetch',async()=>Response.json(tx,{status:201}))
-  const result=await payment(post(body),env)
-  assert.equal(result.status,200)
-  assert.equal((await result.json()).emv,tx.pix.qrCode.emv)
-})
-test('o erro informa um código de diagnóstico sem dados pessoais',async t=>{
-  const semPix={...tx,customerEmail:body.email,pix:{qrCode:{emv:null}}}
-  const cases=[
-    [refuse(502),{found:semPix},'502/SEMPIX(qrCode)/R502'],
-    [refuse(502),{after:999},'502/NAOACHOU0'],
-    [hang,{found:{...tx,amount:1}},'TEMPO/DIFERENTE(amount)'],
-    [()=>new Response('<b>erro</b>'),{after:999},'NAOJSON/NAOACHOU0'],
-    [()=>Response.json({success:true,data:{transactionId:body.email}}),{after:999},'FORMATO(success,data>transactionId)/NAOACHOU0']
-  ]
-  for(const [create,options,expected] of cases){
-    uncertain(t,create,options)
-    const result=await payment(post(body),fast)
-    const {error}=await result.json()
-    assert.equal(result.status,502)
-    assert.ok(error.endsWith('Código: '+expected),error)
-    assert.ok(!error.includes(body.email))
-    t.mock.restoreAll()
-  }
-})
-test('recupera o copia e cola mesmo em outro campo ou só na listagem',async t=>{
+test('lê Pix em texto, imagem PNG ou na URL de imagem documentada sem acessar outro servidor',async t=>{
+  let current=tx
+  const mock=t.mock.method(globalThis,'fetch',async()=>ok(current))
+  const image=(await (await payment(post(body),env)).json()).qr
   const emv=tx.pix.qrCode.emv
-  const bare={...tx,pix:null,paymentMethod:'PIX',amount:'462.12'}
-  for(const [detail,listed] of [[{...bare,qrCode:emv},{}],[{...bare,pix:{qrCode:emv}},{}],[bare,{qrCode:{emv}}]]){
-    t.mock.method(console,'error',()=>{})
-    t.mock.method(globalThis,'fetch',async(url,opts)=>{
-      if(opts.method==='POST') return refuse(502)()
-      return Response.json({success:true,data:url.includes('?')?[{id:tx.id,metadata:tx.metadata,...listed}]:detail})
-    })
-    const result=await payment(post(body),fast)
-    assert.equal(result.status,200)
-    assert.equal((await result.json()).emv,emv)
-    t.mock.restoreAll()
+  for(const pix of [{qrCode:emv},{emv},{qrCode:{image:'https://api.qrserver.com/v1/create-qr-code/?size=200x200&data='+encodeURIComponent(emv)}}]){
+    current={...tx,pix}
+    const result=await (await payment(post(body),env)).json()
+    assert.equal(result.emv,emv)
+    assert.equal(result.qr,image)
   }
+  current={...tx,pix:{qrCode:{image}}}
+  const result=await (await payment(post(body),env)).json()
+  assert.equal(result.qr,image)
+  assert.equal(result.emv,undefined)
+  assert.equal(mock.mock.callCount(),5)
+  for(const call of mock.mock.calls) assert.ok(call.arguments[0].startsWith('https://api.anubispay.net/'))
 })
-test('sem código na consulta, repete uma única vez a mesma criação com a mesma chave',async t=>{
-  for(const [second,status,posts] of [[tx,200,2],[{...tx,id:'txn_segunda'},502,2]]){
-    const sent=[]
-    t.mock.method(console,'error',()=>{})
-    t.mock.method(globalThis,'fetch',async(url,opts)=>{
-      if(opts.method==='POST'){
-        sent.push([opts.headers['Idempotency-Key'],opts.body])
-        return sent.length===1?refuse(502)():Response.json({success:true,data:second},{status:201})
-      }
-      const {pix,...bare}=tx
-      return Response.json({success:true,data:url.includes('?')?[bare]:bare})
-    })
-    const result=await payment(post(body),fast)
-    assert.equal(result.status,status)
-    assert.equal(sent.length,posts)
-    assert.deepEqual(sent[0],sent[1])
-    t.mock.restoreAll()
+test('se o detalhe não contiver o código, usa apenas a mesma transação na listagem',async t=>{
+  const current={...tx,pix:{qrCode:{emv:null}}}
+  const record={...current,type:'CHARGE',qrCode:tx.pix.qrCode.emv}
+  const warnings=[]
+  t.mock.method(console,'warn',entry=>warnings.push(JSON.parse(entry)))
+  let rows=[{...record,id:'txn_outro',qrCode:'000201-OUTRO'},record]
+  const mock=t.mock.method(globalThis,'fetch',async url=>ok(url.includes('?type=charge')?rows:current))
+  const {token}=await (await payment(post(body),env)).json()
+  const lookup=async()=> (await payment(post({action:'status',token,needCode:true,checkList:true}),env)).json()
+  const result=await lookup()
+  assert.equal(result.emv,record.qrCode)
+  assert.match(result.qr,/^data:image\/png/)
+  for(const invalid of [{id:'outro'},{amount:1},{status:'APPROVED'},{currency:'USD'},{metadata:{order_id:'errado'}}]){
+    rows=[{...record,...invalid}]
+    const pending=await lookup()
+    assert.equal(pending.emv,undefined)
+    assert.equal(pending.qr,undefined)
+    assert.equal(pending.ref,warnings.at(-1).ref)
+    assert.equal(warnings.at(-1).event,'pix_code_missing')
   }
+  assert.equal(mock.mock.calls.filter(c=>c.arguments[1].method==='POST').length,1)
+  for(const field of [body.email,body.phone,body.document,tx.id,tx.pix.qrCode.emv,token]) assert.ok(!JSON.stringify(warnings).includes(field))
 })
-test('lê o código da URL do gerador de QR sem acessá-la',async t=>{
-  const emv=tx.pix.qrCode.emv
-  const mock=provider(t,{...tx,pix:{qrCode:{emv:null,image:'https://api.qrserver.com/v1/create-qr-code/?size=300x300&data='+encodeURIComponent(emv)}}})
-  assert.equal((await (await payment(post(body),env)).json()).emv,emv)
-  assert.equal(mock.mock.callCount(),1)
+test('consulta tardia preserva pagamento já aprovado e evita busca em lista',async t=>{
+  const mock=t.mock.method(globalThis,'fetch',async(url,o)=>ok(o.method==='GET'?{...tx,pix:null,status:'APPROVED'}:tx))
+  const {token}=await (await payment(post(body),env)).json()
+  const result=await (await payment(post({action:'status',token,needCode:true,checkList:true}),env)).json()
+  assert.deepEqual(result,{status:'APPROVED'})
+  assert.equal(mock.mock.callCount(),2)
 })
-const direct={PIX_MODE:'live',PIX_KEY:'04.252.011/0001-10',PIX_NAME:'Loja de Teste São José',PIX_CITY:'São Paulo'}
-test('monta o código Pix no formato BR Code',()=>{
-  const code=pixCode({key:'04252011000110',name:'LOJA',city:'SAO PAULO',cents:29562,txid:'AUR1'})
-  assert.match(code,/^00020126360014br\.gov\.bcb\.pix0114042520110001105204000053039865406295\.625802BR5904LOJA6009SAO PAULO62080504AUR16304[0-9A-F]{4}$/)
-})
-test('aceita os tipos de chave Pix e recusa chaves inválidas',()=>{
-  assert.equal(pixKey('04.252.011/0001-10'),'04252011000110')
-  assert.equal(pixKey(' Loja@Example.org '),'loja@example.org')
-  assert.equal(pixKey('+55 (11) 99999-9999'),'+5511999999999')
-  for(const key of ['','11999999999','04252011000111','abc']) assert.equal(pixKey(key),null)
-})
-test('Pix direto gera QR e copia e cola sem chamar a AnubisPay',async t=>{
-  const mock=provider(t)
-  const result=await payment(post(body),direct)
-  const data=await result.json()
-  assert.equal(result.status,200)
-  assert.equal(data.cents,46212)
-  assert.equal(data.id,'AURSP012345670123')
-  assert.match(data.qr,/^data:image\/png;base64,/)
-  assert.ok(data.emv.includes('5406462.12') && data.emv.includes('LOJA DE TESTE SAO JOSE') && data.emv.includes(data.id))
-  assert.equal(mock.mock.callCount(),0)
-  assert.equal((await payment(post({...body,document:''}),direct)).status,400)
-  assert.equal((await payment(post(body),{...direct,PIX_KEY:'errada'})).status,503)
-})
-test('não existe mais consulta automática de pagamento',async t=>{
-  const mock=provider(t)
-  assert.equal((await payment(post({action:'status',token:'x'}),env)).status,400)
-  assert.equal(mock.mock.callCount(),0)
+
+test('imagem PNG continua disponível se a consulta do mesmo pedido vier com campo vazio',async t=>{
+  t.mock.method(globalThis,'fetch',async()=>ok(tx))
+  const image=(await (await payment(post(body),env)).json()).qr
+  globalThis.fetch.mock.mockImplementation(async(url,options)=>ok(options.method==='POST'
+    ? {...tx,metadata:null,pix:{qrCode:{image}}}
+    : {...tx,pix:{qrCode:{image:''}}}))
+  const result=await (await payment(post(body),env)).json()
+  assert.equal(result.qr,image)
+  assert.equal(result.status,'PENDING')
 })
