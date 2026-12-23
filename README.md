@@ -39,6 +39,10 @@ A página e a API devem estar no mesmo domínio. Requisições de outros sites r
 
 Abra `/api/pix` no domínio de produção. A resposta `{"mode":"live"}` indica que as variáveis foram carregadas. Essa consulta não valida a chave junto à AnubisPay e não emite cobrança. Se aparecer `offline`, verifique as variáveis em **Production** e faça um novo **Redeploy**.
 
+### Se o Pix não aparecer para o cliente
+
+Quando a AnubisPay demora ou responde sem confirmar, o servidor procura a cobrança pelo identificador do pedido e exibe o QR Code assim que ela aparece. Se ainda assim houver erro, abra **Vercel → Logs** e busque por `[pix]`. A linha mostra a etapa, o status HTTP e a mensagem do provedor, sem CPF, telefone ou e-mail.
+
 ### Como acompanhar as vendas
 
 O botão **GERAR PIX** gera a cobrança com um identificador de tentativa. O cliente pode copiar o código ou escanear o QR Code gerado localmente a partir do EMV. A consulta de status usa um token assinado com validade de 24 horas. A mesma aba pode recuperar a cobrança após recarregar a página. A página não solicita senha bancária.

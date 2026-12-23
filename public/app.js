@@ -81,7 +81,7 @@ for(const input of inputs){
 async function request(body){
   const response=await fetch('/api/pix', {
     ...(body && {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),
-    cache:'no-store',signal:AbortSignal.timeout(16000)
+    cache:'no-store',signal:AbortSignal.timeout(body?.action==='create'?55000:16000)
   })
   const result=await response.json()
   if(!response.ok) throw new Error(result.error || 'Erro de comunicação.',{cause:response.status})

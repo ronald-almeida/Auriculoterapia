@@ -143,3 +143,53 @@ test('bloqueia origem ausente e webhook em HTTP',async t=>{
   assert.equal((await payment(req,withStore)).status,503)
   assert.equal(mock.mock.callCount(),0)
 })
+
+const fast={...env,PIX_CREATE_TIMEOUT_MS:'40',PIX_RECOVER_MS:'150',PIX_RECOVER_PAUSE_MS:'10'}
+// Simula a criação sem confirmação e a cobrança aparecendo depois na consulta.
+function uncertain(t,create,{after=1,found=tx}={}){
+  const calls={post:0,list:0,get:0}
+  const logs=t.mock.method(console,'error',()=>{})
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    if(opts.method==='POST'){calls.post++;return create(opts)}
+    if(url.includes('?')) return Response.json({success:true,
+      data:++calls.list>=after?[{id:'txn_outro',metadata:[]},{id:found.id,metadata:found.metadata}]:[]})
+    calls.get++
+    return Response.json({success:true,data:found})
+  })
+  return {calls,logs}
+}
+const refuse=(status,message='')=>()=>Response.json({error:true,message},{status})
+const hang=opts=>new Promise((_,reject)=>{
+  const alive=setTimeout(()=>{},5000)
+  opts.signal.addEventListener('abort',()=>{clearTimeout(alive);reject(opts.signal.reason)})
+})
+for(const [name,create] of [['502',refuse(502)],['500',refuse(500)],['409 em andamento',refuse(409)],['demora',hang],
+  ['resposta incompleta',()=>Response.json({success:true,data:{}})]])
+  test('recupera o Pix já criado sem cobrar de novo: '+name,async t=>{
+    const {calls}=uncertain(t,create,{after:3})
+    const result=await payment(post(body),fast)
+    const data=await result.json()
+    assert.equal(result.status,200)
+    assert.equal(data.emv,tx.pix.qrCode.emv)
+    assert.match(data.qr,/^data:image\/png;base64,/)
+    assert.deepEqual(calls,{post:1,list:3,get:1})
+  })
+test('não entrega cobrança com valor diferente nem repete a criação',async t=>{
+  const {calls}=uncertain(t,refuse(502),{found:{...tx,amount:1}})
+  assert.equal((await payment(post(body),fast)).status,502)
+  assert.equal(calls.post,1)
+})
+test('recusas definitivas não disparam busca e o log não expõe dados pessoais',async t=>{
+  const {calls,logs}=uncertain(t,refuse(400,'CPF 52998224725 de teste@example.org inválido'))
+  assert.equal((await payment(post(body),fast)).status,400)
+  assert.equal(calls.list,0)
+  const output=JSON.stringify(logs.mock.calls.map(x=>x.arguments))
+  assert.match(output,/400/)
+  assert.ok(!output.includes(body.document) && !output.includes(body.email))
+})
+test('aceita a transação direto na resposta, sem o campo data',async t=>{
+  t.mock.method(globalThis,'fetch',async()=>Response.json(tx,{status:201}))
+  const result=await payment(post(body),env)
+  assert.equal(result.status,200)
+  assert.equal((await result.json()).emv,tx.pix.qrCode.emv)
+})
