@@ -143,3 +143,75 @@ test('bloqueia origem ausente e webhook em HTTP',async t=>{
   assert.equal((await payment(req,withStore)).status,503)
   assert.equal(mock.mock.callCount(),0)
 })
+
+function renewalMock(t,prev){
+  const charges=[]
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    if(opts.method==='GET') return Response.json({success:true,data:prev})
+    const payload=JSON.parse(opts.body)
+    charges.push({payload,key:opts.headers['Idempotency-Key']})
+    const first=payload.metadata.order_id===body.order
+    const data=first?prev:{...tx,id:'txn_456',metadata:payload.metadata,
+      pix:{qrCode:{emv:'000201-OUTRO-TESTE'},expirationDate:new Date(Date.now()+7200000).toISOString()}}
+    return Response.json({success:true,data})
+  })
+  return charges
+}
+test('renovação após 10 minutos preserva itens e dados e não duplica ao repetir',async t=>{
+  let now=Date.now()
+  t.mock.method(Date,'now',()=>now)
+  const charges=renewalMock(t,structuredClone(tx))
+  const first=await (await payment(post(body),env)).json()
+  assert.equal(first.remainingMs,600000)
+  const renew=()=>payment(post({action:'renew',token:first.token,amount:1,items:[]}),env)
+  now+=599000
+  assert.deepEqual(await (await renew()).json(),{status:'PENDING',remainingMs:1000})
+  assert.equal(charges.length,1)
+  now+=1000
+  const fresh=await (await renew()).json()
+  assert.equal(fresh.remainingMs,600000)
+  assert.notEqual(first.id,fresh.id)
+  assert.notEqual(first.emv,fresh.emv)
+  assert.notEqual(first.qr,fresh.qr)
+  assert.notEqual(charges[0].key,charges[1].key)
+  for(const field of ['amount','customerEmail','customerName','customerPhone','customerDocument'])
+    assert.equal(charges[0].payload[field],charges[1].payload[field])
+  assert.equal(charges[1].payload.metadata.extras,'stiper,pontos')
+  await renew()
+  assert.deepEqual(charges[1],charges[2])
+})
+test('vence antes de 10 minutos se a AnubisPay encurtar a validade',async t=>{
+  let now=Date.now()
+  t.mock.method(Date,'now',()=>now)
+  const prev=structuredClone(tx)
+  prev.pix.expirationDate=new Date(now+30000).toISOString()
+  const charges=renewalMock(t,prev)
+  const first=await (await payment(post(body),withStore)).json()
+  assert.equal(first.remainingMs,30000)
+  now+=30001
+  const next=await (await payment(post({action:'renew',token:first.token}),withStore)).json()
+  assert.equal(next.remainingMs,600000)
+  assert.equal(charges[1].payload.webhookUrl,shop+'/api/webhook')
+})
+test('pagamento confirmado na última consulta impede novo Pix, inclusive após o vencimento',async t=>{
+  const prev=structuredClone(tx)
+  prev.pix.expirationDate=new Date(Date.now()-60000).toISOString()
+  const charges=renewalMock(t,prev)
+  const {token}=await (await payment(post(body),env)).json()
+  for(const status of ['APPROVED','REFUNDED','DISPUTE','DISPUTE_ACCEPTED']){
+    prev.status=status
+    assert.deepEqual(await (await payment(post({action:'renew',token}),env)).json(),{status})
+  }
+  assert.equal(charges.length,1)
+})
+test('rejeita token adulterado e aceita token anterior na rotação de chave',async t=>{
+  const prev=structuredClone(tx)
+  const charges=renewalMock(t,prev)
+  const {token}=await (await payment(post(body),env)).json()
+  prev.status='CANCELLED'
+  assert.equal((await payment(post({action:'renew',token:token+'a'}),env)).status,403)
+  assert.equal(charges.length,1)
+  const rotated={...env,ANUBIS_PRIVATE_KEY:'rotated',ANUBIS_PREVIOUS_PRIVATE_KEY:env.ANUBIS_PRIVATE_KEY}
+  const next=await (await payment(post({action:'renew',token}),rotated)).json()
+  assert.equal(next.id,'txn_456')
+})

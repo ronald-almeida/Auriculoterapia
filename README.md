@@ -41,9 +41,17 @@ Abra `/api/pix` no domínio de produção. A resposta `{"mode":"live"}` indica q
 
 ### Como acompanhar as vendas
 
-O botão **GERAR PIX** gera a cobrança com um identificador de tentativa. O cliente pode copiar o código ou escanear o QR Code gerado localmente a partir do EMV. A consulta de status usa um token assinado com validade de 24 horas. A mesma aba pode recuperar a cobrança após recarregar a página. A página não solicita senha bancária.
+O botão **GERAR PIX** gera a cobrança com um identificador de tentativa. O cliente pode copiar o código ou escanear o QR Code gerado localmente a partir do EMV. Um token criptografado e autenticado, válido por 24 horas, permite consultar e renovar o Pix após recarregar a mesma aba. Não é preciso configurar outra chave. A página não solicita senha bancária.
 
 Acompanhe as transações no painel da AnubisPay. Confira o status **APPROVED**, o valor, o identificador do pedido e os itens antes de liberar o curso. Os dados da API incluem `metadata.order_id`, `metadata.product` e `metadata.extras` com os identificadores `stiper` e `pontos`. Em caso de timeout, confira o painel antes de iniciar outra tentativa. Nunca libere o curso com base em uma captura de tela.
+
+### Quando o QR Code vence
+
+O checkout mostra o código por até 10 minutos ou até a validade informada pela AnubisPay, o que ocorrer primeiro. Ao vencer, o código e o Pix Copia e Cola saem da tela. O cliente pode escolher **GERAR NOVO PIX** para usar os mesmos dados, adicionais e valor. A opção **Voltar ao formulário** permite editar o pedido.
+
+A renovação depende de um clique. O servidor consulta a transação anterior e, se ela já estiver aprovada, mostra a confirmação. Se estiver vencida e pendente, cancelada ou recusada, cria outra cobrança com novo identificador. Repetir a solicitação com o mesmo token reutiliza a chave de idempotência. Em caso de falha de conexão, o botão volta a ficar disponível.
+
+O contador controla a exibição no checkout. Ele não cancela uma cobrança no banco. Oriente o cliente a pagar somente uma vez. Se já pagou, confira a transação original antes de repetir. Pedidos iniciados na versão anterior podem exigir o preenchimento dos dados outra vez após recarregar a página.
 
 ## 3. Opcional • Registrar eventos com a página fechada
 

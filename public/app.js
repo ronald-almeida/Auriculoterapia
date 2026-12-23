@@ -5,7 +5,7 @@ const checks = [...document.querySelectorAll('.bump input')]
 const items = () => checks.filter(input=>input.checked).map(input=>input.value)
 const inputs = [...document.querySelectorAll('.fields input')]
 const show = (id,visible) => { el(id).hidden = !visible }
-let mode, busy = false, active, timer, polling = false, attempt, lastBody
+let mode, busy = false, active, timer, attempt, lastBody
 const save = v => {
   try {
     if (v) sessionStorage.setItem('pix-order', JSON.stringify(v))
@@ -81,7 +81,7 @@ for(const input of inputs){
 async function request(body){
   const response=await fetch('/api/pix', {
     ...(body && {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),
-    cache:'no-store',signal:AbortSignal.timeout(16000)
+    cache:'no-store',signal:AbortSignal.timeout(body?.action==='renew'?26000:16000)
   })
   const result=await response.json()
   if(!response.ok) throw new Error(result.error || 'Erro de comunicação.',{cause:response.status})
@@ -91,69 +91,190 @@ const label = value => { el('buy').lastElementChild.textContent=value }
 function lock(locked){
   for(const input of [...inputs,...checks]) input.disabled=locked
 }
+const dialog=el('payment')
+const renew=el('renew')
+const terminal={
+  APPROVED:'Pagamento confirmado!',REFUNDED:'Pagamento estornado.',
+  DISPUTE:'Pagamento em contestação.',DISPUTE_ACCEPTED:'Contestação aceita.'
+}
+const retryable=['CANCELLED','REJECTED','EXPIRED']
+const windowMs=600000
+let sequence=0, ticker
+function stopWatching(){
+  sequence++
+  clearTimeout(timer)
+  clearInterval(ticker)
+}
+function remaining(){
+  return Math.max(0,active.deadline-Date.now())
+}
+function expired(){
+  return retryable.includes(active.status) || (active.status==='PENDING' && !remaining())
+}
+function clearCode(){
+  show('code',false)
+  el('qr').removeAttribute('src')
+  el('emv').value=''
+}
+function showExpired(){
+  clearInterval(ticker)
+  clearCode()
+  dialog.classList.add('expired')
+  text('title',active.status==='REJECTED'?'Pix recusado':'Validade do QR Code encerrada')
+  text('instruction',active.renewable?'Gere outro Pix com os mesmos dados e o mesmo valor.':'Volte ao formulário para gerar um novo Pix.')
+  text('state','Se já pagou, não pague novamente.')
+  show('renew',active.renewable===true)
+  text('close','Voltar ao formulário')
+  label('GERAR PIX')
+  dialog.scrollTop=0
+}
+function tick(){
+  if (!remaining()) return showExpired()
+  const seconds=Math.ceil(remaining()/1000)
+  text('clock',[Math.floor(seconds/60),seconds%60].map(v=>String(v).padStart(2,'0')).join(':'))
+  el('countdown').classList.toggle('ending',seconds<=60)
+}
+function finish(status){
+  stopWatching()
+  clearCode()
+  show('renew',false)
+  dialog.classList.remove('expired')
+  text('title',terminal[status])
+  text('instruction',status==='APPROVED'?'Guarde o número da transação. Em caso de dúvidas sobre o acesso, entre em contato com o suporte.':'Entre em contato com o suporte se precisar de ajuda.')
+  text('state','')
+  text('close','Fechar')
+  active={...active,status,qr:null,emv:null}
+  save(active)
+  label('Consultar pagamento')
+}
+function accept(result,selected){
+  if(result.cents!==total(selected) || !result.token || !result.id) throw new Error()
+  const savedAt=Date.now()
+  const duration=Number.isFinite(result.remainingMs)?result.remainingMs:Date.parse(result.expires)-savedAt
+  const deadline=savedAt+Math.min(windowMs,Number.isFinite(duration)?Math.max(0,duration):windowMs)
+  active={...result,items:selected,savedAt,deadline,status:result.status||'PENDING'}
+  save(active)
+  label('Ver meu Pix')
+}
 function openPayment(){
+  stopWatching()
+  dialog.classList.remove('expired')
+  show('renew',false)
+  text('close','Fechar')
   text('title','Pague com Pix')
   text('due',format(active.cents))
   text('instruction','Escaneie o QR Code ou copie o código para o aplicativo do seu banco. Confira o valor e o favorecido antes de pagar.')
-  text('state','')
   text('reference','Transação '+active.id)
-  show('code',Boolean(active.qr))
-  if(active.qr) {
+  text('state','Aguardando pagamento…')
+  if(Object.hasOwn(terminal,active.status)) finish(active.status)
+  else if(expired()) showExpired()
+  else if(active.qr){
+    show('code',true)
     el('qr').src=active.qr
     el('emv').value=active.emv
     text('copy','Copiar código Pix')
+    tick()
+    ticker=setInterval(tick,500)
+  }else{
+    clearCode()
+    text('state','Consultando pagamento…')
   }
-  el('payment').showModal()
-  poll()
+  if(!dialog.open) dialog.showModal()
+  dialog.scrollTop=0
+  if(!retryable.includes(active.status)) poll(sequence)
 }
-async function poll(){
-  if(polling || !active || !el('payment').open) return
-  polling=true
-  clearTimeout(timer)
-  text('state','Aguardando pagamento…')
+function resetForm(){
+  stopWatching()
+  active=null
+  attempt=null
+  lastBody=null
+  save(null)
+  lock(false)
+  label('GERAR PIX')
+}
+function sessionEnded(){
+  resetForm()
+  dialog.classList.remove('expired')
+  clearCode()
+  show('renew',false)
+  text('title','Consulta expirada')
+  text('instruction','Se você já pagou, não faça um novo pagamento.')
+  text('state','Caso contrário, volte ao formulário para gerar outro Pix.')
+  text('close','Voltar ao formulário')
+}
+async function poll(version){
+  if(version!==sequence || !active || !dialog.open) return
   try {
-    const {status}=await request({action:'status',token:active.token})
-    if(status==='PENDING'){
-      if(active.expires && Date.parse(active.expires)<=Date.now()){
-        show('code',false)
-        text('state','Validade encerrada. Aguardando confirmação da AnubisPay.')
-      } else if(!active.qr) text('state','Cobrança pendente. Consulte o suporte antes de pagar.')
-    } else {
-      const messages={APPROVED:'Pagamento confirmado!',CANCELLED:'Pix cancelado ou expirado.',REJECTED:'Pagamento recusado.',REFUNDED:'Pagamento estornado.',DISPUTE:'Pagamento em contestação.',DISPUTE_ACCEPTED:'Contestação aceita.'}
-      if(!Object.hasOwn(messages,status)) throw new Error()
-      text('title',messages[status])
-      text('instruction',status==='APPROVED'?'Guarde o número da transação. Em caso de dúvidas sobre o acesso, entre em contato com o suporte.':'Entre em contato com o suporte se precisar de ajuda.')
-      text('state','')
-      show('code',false)
-      if(['CANCELLED','REJECTED'].includes(status)){
-        active=null
-        attempt=null
-        save(null)
-        lock(false)
-        label('GERAR PIX')
-      } else {
-        active={...active,qr:null,emv:null}
-        save(active)
-        label('Consultar pagamento')
-      }
-      return
+    const {status,remainingMs}=await request({action:'status',token:active.token})
+    if(version!==sequence || !dialog.open) return
+    if(Object.hasOwn(terminal,status)) return finish(status)
+    if(retryable.includes(status)){
+      active.status=status
+      save(active)
+      return showExpired()
     }
-  } catch(e) {
-    text('state',e.cause===403?e.message:'Não foi possível consultar o pagamento. Tentando novamente…')
-    if(e.cause===403) {
-      show('code',false)
-      text('title','Consulta expirada')
-      text('instruction','Se você já pagou, não faça um novo pagamento.')
-      save(null)
-      return
+    if(status!=='PENDING') throw new Error()
+    if(Number.isFinite(remainingMs) && Date.now()+remainingMs<active.deadline){
+      active.deadline=Date.now()+remainingMs
+      save(active)
     }
-  } finally {polling=false}
-  if(el('payment').open) timer=setTimeout(poll,6000)
+    if(expired()){
+      if(!dialog.classList.contains('expired')) showExpired()
+    } else if(active.qr) text('state','Aguardando pagamento…')
+  }catch(e){
+    if(version!==sequence || !dialog.open) return
+    if(e.cause===403) return sessionEnded()
+    if(!expired()) text('state','Falha ao consultar o pagamento. Tentando novamente…')
+  }
+  if(dialog.open && version===sequence) timer=setTimeout(()=>poll(version),expired()?15000:6000)
 }
-el('payment').addEventListener('close',()=>clearTimeout(timer))
-el('close').onclick=()=>el('payment').close()
+renew.onclick=async()=>{
+  if(busy || !active?.renewable || !expired()) return
+  stopWatching()
+  busy=true
+  const previous=active
+  renew.disabled=true
+  el('buy').disabled=true
+  text('renew','Gerando Pix…')
+  text('state','')
+  try{
+    const result=await request({action:'renew',token:previous.token})
+    if(result.token){
+      accept(result,previous.items)
+      if(dialog.open) openPayment()
+    }else if(Object.hasOwn(terminal,result.status)){
+      finish(result.status)
+    }else if(result.status==='PENDING' && result.remainingMs>0 && previous.qr){
+      previous.deadline=Date.now()+Math.min(result.remainingMs,windowMs)
+      save(previous)
+      if(dialog.open) openPayment()
+    }else throw new Error()
+  }catch(e){
+    if(e.cause===403) return sessionEnded()
+    const message='Não foi possível gerar o Pix. Tente novamente. Se já pagou, não repita o pagamento.'
+    if(dialog.open){
+      text('state',message)
+      timer=setTimeout(()=>poll(sequence),6000)
+    }else text('error',message)
+  }finally{
+    busy=false
+    el('buy').disabled=false
+    renew.disabled=false
+    text('renew','GERAR NOVO PIX')
+  }
+}
+dialog.addEventListener('close',()=>{
+  if(dialog.open) return
+  stopWatching()
+  if(!busy && active && expired()) resetForm()
+})
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden && dialog.open && !busy && active?.status==='PENDING') tick()
+})
+el('close').onclick=()=>dialog.close()
 el('privacy').onclick=()=>el('policy').showModal()
 el('copy').onclick=async()=>{
+  if(!active?.emv || expired()) return
   try {await navigator.clipboard.writeText(active.emv);text('copy','Código copiado!')}
   catch {el('emv').focus();el('emv').select();text('copy','Selecione e copie o código acima')}
 }
@@ -176,10 +297,7 @@ el('checkout').addEventListener('submit',async e=>{
   label('Gerando Pix…')
   try{
     const result=await request({...body,order:attempt})
-    if(result.cents!==total(selected) || !result.token) throw new Error()
-    active={...result,items:selected,savedAt:Date.now()}
-    save(active)
-    label('Ver meu Pix')
+    accept(result,selected)
     openPayment()
   }catch(e){
     text('error',typeof e.cause==='number'?e.message:'Falha de conexão. Se já pagou, não pague novamente. Consulte o suporte.')
@@ -194,7 +312,8 @@ async function init(){
     try{
       const saved=JSON.parse(sessionStorage.getItem('pix-order'))
       if(saved?.token && saved.savedAt+86400000>Date.now() && total(saved.items)===saved.cents){
-        active=saved
+        const fallback=Math.min(saved.savedAt+windowMs,Date.parse(saved.expires)||Infinity)
+        active={...saved,status:saved.status||'PENDING',deadline:saved.deadline??fallback}
         checks.forEach(input=>input.checked=saved.items.includes(input.value))
         update()
         lock(true)
