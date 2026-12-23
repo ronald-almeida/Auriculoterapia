@@ -1,4 +1,6 @@
 # Checkout Pix • Nexum Pay e AnubisPay
+ 
+[Ativar avisos de Pix gerado e Pix pago](WEBHOOK.md)
 
 ## Publicação na Vercel
 

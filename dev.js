@@ -1,3 +1,4 @@
+import nexumWebhook from './api/nexum-webhook.js'
 import http from 'node:http'
 import {readFile} from 'node:fs/promises'
 import {extname} from 'node:path'
@@ -15,7 +16,7 @@ http.createServer(async (req,res)=>{
     const url=new URL(req.url,'http://'+host)
     if (url.origin!=='http://'+host) {res.writeHead(400);return res.end()}
     for (const {key,value} of config.headers[0].headers) res.setHeader(key,value)
-    const handler=url.pathname==='/api/pix'?pix:url.pathname==='/api/webhook'?webhook:null
+    const handler=url.pathname==='/api/nexum-webhook'?nexumWebhook:url.pathname==='/api/pix'?pix:url.pathname==='/api/webhook'?webhook:null
     if(handler){
       const response=await handler.fetch(new Request(url,{method:req.method,headers:req.headers,
         ...(!['GET','HEAD'].includes(req.method)&&{body:req,duplex:'half'})}))
