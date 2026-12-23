@@ -10,10 +10,10 @@ const order='10000000-2222-3333-4444-555555555555'
 const root='https://shop.example.org'
 const incoming=(url,body,token)=>new Request(url,{method:'POST',headers:{origin:root,
   'Content-Type':'application/json',...(token && {'X-Webhook-Token':token})},body:JSON.stringify(body)})
-async function fixture(t,items=[],amount=295.62){
+async function fixture(t,items=[],amount=295.62,initialHttp=200){
   let hook
   const sent=[]
-  let http=200
+  let http=initialHttp
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     if(url===env.PIX_WEBHOOK_URL){
       sent.push(opts)
@@ -29,7 +29,9 @@ async function fixture(t,items=[],amount=295.62){
     email:'teste@example.org',phone:'11999999999',document:'52998224725',webhook:{url:'https://invalid.example.org'}}),env)
   assert.equal(res.status,200)
   assert.equal(hook.url,root+'/api/nexum-webhook')
-  assert.ok(!JSON.stringify(await res.json()).includes(hook.token))
+  const response=await res.json()
+  assert.ok(response.qr && response.emv)
+  assert.ok(!JSON.stringify(response).includes(hook.token))
   const notify=(paid,changes={},token=hook.token)=>{
     const status=paid?'PAID':'PENDING'
     return nexumWebhook(incoming(hook.url,{event:'pix.status_changed',tx_id:'nx123',paid,status,
@@ -40,7 +42,10 @@ async function fixture(t,items=[],amount=295.62){
 }
 test('duas mensagens de texto assinadas, mesma URL e sem dados pessoais',async t=>{
   const {notify,sent}=await fixture(t)
+  assert.equal(sent.length,1)
+  assert.equal(sent[0].headers['X-Pix-Event'],'pix.generated')
   assert.equal((await notify(false)).status,200)
+  assert.equal(sent.length,1)
   assert.equal((await notify(true)).status,200)
   assert.deepEqual(sent.map(s=>s.body),['🟡 PIX GERADO  —  R$ 295,62','✅ PIX PAGO  —  R$ 295,62'])
   for(const {body,headers} of sent){
@@ -54,7 +59,7 @@ test('token, pedido, transação, total e valor recebido precisam conferir',asyn
   assert.equal((await notify(true,{},'f'.repeat(64))).status,401)
   for(const change of [{amount:1},{amount_paid:1},{status:'PENDING'},{id:'outra'},{external_reference:'outro'}])
     assert.ok((await notify(true,change)).status>=400)
-  assert.equal(sent.length,0)
+  assert.equal(sent.length,1)
 })
 test('adicionais, reenvio após falha e chave estável por evento',async t=>{
   const {notify,sent,setHttp}=await fixture(t,['stiper','pontos'],462.12)
@@ -63,5 +68,14 @@ test('adicionais, reenvio após falha e chave estável por evento',async t=>{
   setHttp(200)
   assert.equal((await notify(true)).status,200)
   assert.equal(sent[1].body,'✅ PIX PAGO  —  R$ 462,12')
-  assert.equal(sent[0].headers['Idempotency-Key'],sent[1].headers['Idempotency-Key'])
+  assert.equal(sent[1].headers['Idempotency-Key'],sent[2].headers['Idempotency-Key'])
+})
+
+test('sem PENDING do provedor envia gerado e pago, mesmo se o primeiro envio falhar',async t=>{
+  const {notify,sent,setHttp}=await fixture(t,['stiper'],346.37,503)
+  assert.equal(sent[0].body,'🟡 PIX GERADO  —  R$ 346,37')
+  setHttp(200)
+  assert.equal((await notify(true)).status,200)
+  assert.equal(sent[1].headers['X-Pix-Event'],'pix.paid')
+  assert.equal(sent[1].body,'✅ PIX PAGO  —  R$ 346,37')
 })
