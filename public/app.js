@@ -5,7 +5,7 @@ const checks = [...document.querySelectorAll('.bump input')]
 const items = () => checks.filter(input=>input.checked).map(input=>input.value)
 const inputs = [...document.querySelectorAll('.fields input')]
 const show = (id,visible) => { el(id).hidden = !visible }
-let mode, busy = false, active, timer, polling = false, attempt, lastBody
+let mode, busy = false, active, attempt, lastBody
 const save = v => {
   try {
     if (v) sessionStorage.setItem('pix-order', JSON.stringify(v))
@@ -91,66 +91,26 @@ const label = value => { el('buy').lastElementChild.textContent=value }
 function lock(locked){
   for(const input of [...inputs,...checks]) input.disabled=locked
 }
+const expired = () => Boolean(active?.expires) && Date.parse(active.expires)<=Date.now()
+function reset(){
+  active=null
+  attempt=null
+  save(null)
+  lock(false)
+  label('GERAR PIX')
+}
 function openPayment(){
-  text('title','Pague com Pix')
   text('due',format(active.cents))
-  text('instruction','Escaneie o QR Code ou copie o código para o aplicativo do seu banco. Confira o valor e o favorecido antes de pagar.')
-  text('state','')
-  text('reference','Transação '+active.id)
-  show('code',Boolean(active.qr))
-  if(active.qr) {
-    el('qr').src=active.qr
-    el('emv').value=active.emv
-    text('copy','Copiar código Pix')
-  }
+  el('qr').src=active.qr
+  el('emv').value=active.emv
+  text('copy','Copiar código Pix')
+  text('reference','Pedido '+active.id)
+  const products=[course,...active.items.map(id=>extras[id])].map(item=>item.title).join(', ')
+  el('receipt').href='mailto:contato@roselaineoliveira.com.br?subject='+encodeURIComponent('Comprovante Pix '+active.id)+
+    '&body='+encodeURIComponent('Olá! Segue em anexo o comprovante do meu pagamento.\n\nPedido: '+active.id+'\nProdutos: '+products+'\nValor: '+format(active.cents)+'\nNome completo: ')
   el('payment').showModal()
-  poll()
 }
-async function poll(){
-  if(polling || !active || !el('payment').open) return
-  polling=true
-  clearTimeout(timer)
-  text('state','Aguardando pagamento…')
-  try {
-    const {status}=await request({action:'status',token:active.token})
-    if(status==='PENDING'){
-      if(active.expires && Date.parse(active.expires)<=Date.now()){
-        show('code',false)
-        text('state','Validade encerrada. Aguardando confirmação da AnubisPay.')
-      } else if(!active.qr) text('state','Cobrança pendente. Consulte o suporte antes de pagar.')
-    } else {
-      const messages={APPROVED:'Pagamento confirmado!',CANCELLED:'Pix cancelado ou expirado.',REJECTED:'Pagamento recusado.',REFUNDED:'Pagamento estornado.',DISPUTE:'Pagamento em contestação.',DISPUTE_ACCEPTED:'Contestação aceita.'}
-      if(!Object.hasOwn(messages,status)) throw new Error()
-      text('title',messages[status])
-      text('instruction',status==='APPROVED'?'Guarde o número da transação. Em caso de dúvidas sobre o acesso, entre em contato com o suporte.':'Entre em contato com o suporte se precisar de ajuda.')
-      text('state','')
-      show('code',false)
-      if(['CANCELLED','REJECTED'].includes(status)){
-        active=null
-        attempt=null
-        save(null)
-        lock(false)
-        label('GERAR PIX')
-      } else {
-        active={...active,qr:null,emv:null}
-        save(active)
-        label('Consultar pagamento')
-      }
-      return
-    }
-  } catch(e) {
-    text('state',e.cause===403?e.message:'Não foi possível consultar o pagamento. Tentando novamente…')
-    if(e.cause===403) {
-      show('code',false)
-      text('title','Consulta expirada')
-      text('instruction','Se você já pagou, não faça um novo pagamento.')
-      save(null)
-      return
-    }
-  } finally {polling=false}
-  if(el('payment').open) timer=setTimeout(poll,6000)
-}
-el('payment').addEventListener('close',()=>clearTimeout(timer))
+el('restart').onclick=()=>{el('payment').close();reset()}
 el('close').onclick=()=>el('payment').close()
 el('privacy').onclick=()=>el('policy').showModal()
 el('copy').onclick=async()=>{
@@ -160,7 +120,8 @@ el('copy').onclick=async()=>{
 el('checkout').addEventListener('submit',async e=>{
   e.preventDefault()
   if (busy || mode!=='live') return
-  if (active) return openPayment()
+  if (active && !expired()) return openPayment()
+  if (active) reset()
   const invalid=inputs.filter(input=>!validate(input))
   if(invalid.length) return invalid[0].focus()
   text('error','')
@@ -176,7 +137,7 @@ el('checkout').addEventListener('submit',async e=>{
   label('Gerando Pix…')
   try{
     const result=await request({...body,order:attempt})
-    if(result.cents!==total(selected) || !result.token) throw new Error()
+    if(result.cents!==total(selected) || !result.qr || !result.emv) throw new Error()
     active={...result,items:selected,savedAt:Date.now()}
     save(active)
     label('Ver meu Pix')
@@ -193,12 +154,13 @@ async function init(){
     lock(false)
     try{
       const saved=JSON.parse(sessionStorage.getItem('pix-order'))
-      if(saved?.token && saved.savedAt+86400000>Date.now() && total(saved.items)===saved.cents){
+      if(saved?.qr && saved.emv && saved.savedAt+86400000>Date.now() && total(saved.items)===saved.cents &&
+          !(saved.expires && Date.parse(saved.expires)<=Date.now())){
         active=saved
         checks.forEach(input=>input.checked=saved.items.includes(input.value))
         update()
         lock(true)
-        label('Consultar pagamento')
+        label('Ver meu Pix')
         openPayment()
       } else save(null)
     }catch{save(null)}

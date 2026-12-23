@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {createHmac} from 'node:crypto'
 import {total,validDocument} from '../public/catalog.js'
-import {payment,asCents,webhook} from '../lib/payments.js'
+import {payment,asCents,webhook,pixKey,pixCode} from '../lib/payments.js'
 
 const env={PIX_MODE:'live',ANUBIS_PRIVATE_KEY:'mock-only'}
 const shop='https://loja.example.org'
@@ -60,22 +60,6 @@ test('criação e reenvio usam o mesmo identificador e devolvem somente informa�
     assert.equal(payload.amount,462.12)
     assert.equal(payload.webhookUrl,shop+'/api/webhook')
   }
-})
-test('consulta exige token válido e confere o valor e o pedido antes de confirmar',async t=>{
-  const current=structuredClone(tx)
-  const mock=provider(t,current)
-  const {token}=await (await payment(post(body),env)).json()
-  const status=value=>payment(post({action:'status',token:value}),env)
-  assert.equal((await status(token+'a')).status,403)
-  assert.equal(mock.mock.callCount(),1)
-  current.status='APPROVED'
-  assert.deepEqual(await (await status(token)).json(),{status:'APPROVED'})
-  assert.equal(mock.mock.calls[1].arguments[1].method,'GET')
-  current.amount=1
-  assert.equal((await status(token)).status,503)
-  current.amount=tx.amount
-  current.metadata.order_id='outro'
-  assert.equal((await status(token)).status,503)
 })
 const event={id:'evt_123',type:'pix.in.confirmation',data:{id:tx.id,status:'APPROVED',currency:'BRL',amount:'462.12'}}
 function hook(data,extra=''){
@@ -251,4 +235,33 @@ test('lê o código da URL do gerador de QR sem acessá-la',async t=>{
   const mock=provider(t,{...tx,pix:{qrCode:{emv:null,image:'https://api.qrserver.com/v1/create-qr-code/?size=300x300&data='+encodeURIComponent(emv)}}})
   assert.equal((await (await payment(post(body),env)).json()).emv,emv)
   assert.equal(mock.mock.callCount(),1)
+})
+const direct={PIX_MODE:'live',PIX_KEY:'04.252.011/0001-10',PIX_NAME:'Loja de Teste São José',PIX_CITY:'São Paulo'}
+test('monta o código Pix no formato BR Code',()=>{
+  const code=pixCode({key:'04252011000110',name:'LOJA',city:'SAO PAULO',cents:29562,txid:'AUR1'})
+  assert.match(code,/^00020126360014br\.gov\.bcb\.pix0114042520110001105204000053039865406295\.625802BR5904LOJA6009SAO PAULO62080504AUR16304[0-9A-F]{4}$/)
+})
+test('aceita os tipos de chave Pix e recusa chaves inválidas',()=>{
+  assert.equal(pixKey('04.252.011/0001-10'),'04252011000110')
+  assert.equal(pixKey(' Loja@Example.org '),'loja@example.org')
+  assert.equal(pixKey('+55 (11) 99999-9999'),'+5511999999999')
+  for(const key of ['','11999999999','04252011000111','abc']) assert.equal(pixKey(key),null)
+})
+test('Pix direto gera QR e copia e cola sem chamar a AnubisPay',async t=>{
+  const mock=provider(t)
+  const result=await payment(post(body),direct)
+  const data=await result.json()
+  assert.equal(result.status,200)
+  assert.equal(data.cents,46212)
+  assert.equal(data.id,'AURSP012345670123')
+  assert.match(data.qr,/^data:image\/png;base64,/)
+  assert.ok(data.emv.includes('5406462.12') && data.emv.includes('LOJA DE TESTE SAO JOSE') && data.emv.includes(data.id))
+  assert.equal(mock.mock.callCount(),0)
+  assert.equal((await payment(post({...body,document:''}),direct)).status,400)
+  assert.equal((await payment(post(body),{...direct,PIX_KEY:'errada'})).status,503)
+})
+test('não existe mais consulta automática de pagamento',async t=>{
+  const mock=provider(t)
+  assert.equal((await payment(post({action:'status',token:'x'}),env)).status,400)
+  assert.equal(mock.mock.callCount(),0)
 })

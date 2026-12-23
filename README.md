@@ -33,7 +33,7 @@ Na Vercel, abra **Settings → Environment Variables** e selecione apenas **Prod
 
 A página e a API devem estar no mesmo domínio. Requisições de outros sites recebem HTTP 403. Para suspender as cobranças, altere `PIX_MODE` para `offline` e publique novamente.
 
-**Nunca compartilhe a chave no chat, no GitHub ou no código público.** O arquivo `.env.example` contém apenas nomes e valores vazios. Aplique limites de requisições a POST /api/pix no Firewall da Vercel conforme seu tráfego. Lembre que cada aba com Pix aberto consulta o status aproximadamente dez vezes por minuto.
+**Nunca compartilhe a chave no chat, no GitHub ou no código público.** O arquivo `.env.example` contém apenas nomes e valores vazios. Aplique limites de requisições a POST /api/pix no Firewall da Vercel conforme seu tráfego.
 
 ### Como verificar a configuração
 
@@ -45,13 +45,24 @@ Quando a AnubisPay demora ou responde sem confirmar, o servidor procura a cobran
 
 ### Como acompanhar as vendas
 
-O botão **GERAR PIX** gera a cobrança com um identificador de tentativa. O cliente pode copiar o código ou escanear o QR Code gerado localmente a partir do EMV. A consulta de status usa um token assinado com validade de 24 horas. A mesma aba pode recuperar a cobrança após recarregar a página. A página não solicita senha bancária.
+O checkout mostra o QR Code e o Copia e Cola e **não confirma pagamentos automaticamente**. O cliente vê o número do pedido e um link para enviar o comprovante por e-mail. Confira o valor recebido no extrato do banco ou no painel da AnubisPay antes de liberar o curso. Nunca libere apenas com base no comprovante.
 
-Acompanhe as transações no painel da AnubisPay. Confira o status **APPROVED**, o valor, o identificador do pedido e os itens antes de liberar o curso. Os dados da API incluem `metadata.order_id`, `metadata.product` e `metadata.extras` com os identificadores `stiper` e `pontos`. Em caso de timeout, confira o painel antes de iniciar outra tentativa. Nunca libere o curso com base em uma captura de tela.
+### Pix direto, sem a AnubisPay
+
+Cadastre estas variáveis em **Production** e faça um novo deploy. Com `PIX_KEY` preenchida, o site gera o Pix direto para essa chave e deixa de usar a AnubisPay. Para voltar, apague `PIX_KEY`.
+
+| Variável | Valor |
+|---|---|
+| `PIX_MODE` | `live` |
+| `PIX_KEY` | Chave Pix: CNPJ, CPF, e-mail, aleatória ou celular com +55 |
+| `PIX_NAME` | Nome do titular, até 25 caracteres |
+| `PIX_CITY` | Cidade do titular, até 15 caracteres |
+
+O pedido começa com `AUR`. As letras `S` e `P` em seguida indicam Stiper e Pontos.
 
 ## 3. Opcional • Registrar eventos com a página fechada
 
-A consulta de status funciona sem banco de dados. Para também registrar notificações, conecte um banco Upstash Redis ao projeto pela Vercel Marketplace ou pelo Upstash. Cadastre as duas variáveis em **Production** e publique novamente.
+O checkout funciona sem banco de dados. Para registrar notificações, conecte um banco Upstash Redis ao projeto pela Vercel Marketplace ou pelo Upstash. Cadastre as duas variáveis em **Production** e publique novamente.
 
 - `UPSTASH_REDIS_REST_URL` recebe o endpoint HTTPS REST do banco.
 - `UPSTASH_REDIS_REST_TOKEN` recebe o token REST com escrita. Marque-o como sensível.
