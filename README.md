@@ -10,6 +10,17 @@ Este pacote mantém o curso, os preços e os adicionais. A página informa que a
 4. Publique o commit em produção e confirme que o deploy aparece como Ready. Se mudar uma variável na Vercel, faça um novo deploy para aplicá-la.
 5. Consulte [o modo público](https://auriculoterapia-five.vercel.app/api/pix). O valor `live` indica que as variáveis básicas estão preenchidas. Essa consulta não autentica no provedor.
 
+## Quando a cobrança existe e o código não aparece
+
+A versão 1.1.3 limita a busca automática do código a cerca de 10 segundos depois de abrir a janela do Pix. Esse prazo é separado dos 10 minutos de validade, que continuam contando desde a criação da cobrança.
+
+1. Escolha **BUSCAR CÓDIGO NOVAMENTE** para consultar a mesma transação sem outra emissão. O servidor verifica o pedido e o valor. Se necessário, procura o código da mesma transação na listagem de cobranças pendentes. É preciso que a chave privada permita consultas.
+2. Para fechar a janela, use **Voltar ao formulário**. Sem alterar os dados, o botão **RETOMAR MEU PIX** tenta recuperar o mesmo pedido. Alterar os dados ou os itens inicia outro pedido no próximo envio.
+3. Se o código continuar indisponível, procure a referência no painel da Vercel em **Logs**. O evento `pix_code_missing` informa se a AnubisPay devolveu uma imagem ou um campo de texto e se a consulta complementar falhou. O registro não inclui nome, CPF, e-mail, QR ou chave. Uma referência de teste local não aparece na Vercel.
+4. Verifique a transação no painel da AnubisPay antes de optar por outro Pix. A busca não cancela nem renova o pedido.
+
+O código é lido do campo de texto do Pix, da imagem PNG incorporada ou do parâmetro de dados na URL do gerador documentado. A aplicação não acessa URLs arbitrárias enviadas pela API. Se a API não retornar um código ou imagem utilizável, a página mostra as opções de recuperação.
+
 ## Gerar outro Pix
 
 O checkout aceita o mesmo CPF ou CNPJ e o mesmo e-mail em pedidos novos. O código de cada pedido identifica a tentativa e protege contra cliques repetidos. Os limites próprios do gateway continuam válidos.

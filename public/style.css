@@ -135,3 +135,8 @@ dialog p{margin:14px 0;color:var(--gray)}
 #confirm-replace p{font-size:14px;color:#573800;background:#fff7e2;padding:12px;border-radius:8px}
 #payment .plain{padding:7px}
 #new-attempt{margin:10px auto;color:#006740;font-weight:600}
+
+#retry-code{margin:12px 0 4px;font-size:15px}
+#payment.seeking #state{font-size:14px;font-weight:500;color:#555d67}
+#payment.seeking #countdown{margin-bottom:14px}
+#payment.seeking #instruction{font-size:15px}

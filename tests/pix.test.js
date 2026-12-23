@@ -227,3 +227,58 @@ test('permite várias emissões intencionais com o mesmo CPF e e-mail, sem dupli
   assert.equal(paid.status,'APPROVED')
   assert.equal(ids.size,7)
 })
+
+test('um campo em branco não esconde outro código Pix válido da mesma cobrança',async t=>{
+  const mock=t.mock.method(globalThis,'fetch',async()=>ok({...tx,pix:{qrCode:{emv:''}},qrCode:tx.pix.qrCode.emv}))
+  const result=await (await payment(post(body),env)).json()
+  assert.equal(result.emv,tx.pix.qrCode.emv)
+  assert.equal(mock.mock.callCount(),1)
+})
+test('lê Pix em texto, imagem PNG ou na URL de imagem documentada sem acessar outro servidor',async t=>{
+  let current=tx
+  const mock=t.mock.method(globalThis,'fetch',async()=>ok(current))
+  const image=(await (await payment(post(body),env)).json()).qr
+  const emv=tx.pix.qrCode.emv
+  for(const pix of [{qrCode:emv},{emv},{qrCode:{image:'https://api.qrserver.com/v1/create-qr-code/?size=200x200&data='+encodeURIComponent(emv)}}]){
+    current={...tx,pix}
+    const result=await (await payment(post(body),env)).json()
+    assert.equal(result.emv,emv)
+    assert.equal(result.qr,image)
+  }
+  current={...tx,pix:{qrCode:{image}}}
+  const result=await (await payment(post(body),env)).json()
+  assert.equal(result.qr,image)
+  assert.equal(result.emv,undefined)
+  assert.equal(mock.mock.callCount(),5)
+  for(const call of mock.mock.calls) assert.ok(call.arguments[0].startsWith('https://api.anubispay.net/'))
+})
+test('se o detalhe não contiver o código, usa apenas a mesma transação na listagem',async t=>{
+  const current={...tx,pix:{qrCode:{emv:null}}}
+  const record={...current,type:'CHARGE',qrCode:tx.pix.qrCode.emv}
+  const warnings=[]
+  t.mock.method(console,'warn',entry=>warnings.push(JSON.parse(entry)))
+  let rows=[{...record,id:'txn_outro',qrCode:'000201-OUTRO'},record]
+  const mock=t.mock.method(globalThis,'fetch',async url=>ok(url.includes('?type=charge')?rows:current))
+  const {token}=await (await payment(post(body),env)).json()
+  const lookup=async()=> (await payment(post({action:'status',token,needCode:true,checkList:true}),env)).json()
+  const result=await lookup()
+  assert.equal(result.emv,record.qrCode)
+  assert.match(result.qr,/^data:image\/png/)
+  for(const invalid of [{id:'outro'},{amount:1},{status:'APPROVED'},{currency:'USD'},{metadata:{order_id:'errado'}}]){
+    rows=[{...record,...invalid}]
+    const pending=await lookup()
+    assert.equal(pending.emv,undefined)
+    assert.equal(pending.qr,undefined)
+    assert.equal(pending.ref,warnings.at(-1).ref)
+    assert.equal(warnings.at(-1).event,'pix_code_missing')
+  }
+  assert.equal(mock.mock.calls.filter(c=>c.arguments[1].method==='POST').length,1)
+  for(const field of [body.email,body.phone,body.document,tx.id,tx.pix.qrCode.emv,token]) assert.ok(!JSON.stringify(warnings).includes(field))
+})
+test('consulta tardia preserva pagamento já aprovado e evita busca em lista',async t=>{
+  const mock=t.mock.method(globalThis,'fetch',async(url,o)=>ok(o.method==='GET'?{...tx,pix:null,status:'APPROVED'}:tx))
+  const {token}=await (await payment(post(body),env)).json()
+  const result=await (await payment(post({action:'status',token,needCode:true,checkList:true}),env)).json()
+  assert.deepEqual(result,{status:'APPROVED'})
+  assert.equal(mock.mock.callCount(),2)
+})

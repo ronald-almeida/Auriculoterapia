@@ -104,9 +104,12 @@ const terminal={
 }
 const retryable=['CANCELLED','REJECTED','EXPIRED']
 const windowMs=600000
-let sequence=0, ticker
+let sequence=0, ticker, lookupUntil=0, checkedList=false, lookupRef=''
+const lookupBudget=10000
+const hasCode=()=>Boolean(active?.emv || active?.qr)
 function stopWatching(){
   sequence++
+  lookupUntil=0
   clearTimeout(timer)
   clearInterval(ticker)
 }
@@ -122,22 +125,73 @@ function clearCode(){
   el('emv').value=''
 }
 function clearChoices(){
-  for(const id of ['replace','confirm-replace','another','renew']) show(id,false)
+  dialog.classList.remove('seeking')
+  show('countdown',true)
+  for(const id of ['retry-code','replace','confirm-replace','another','renew']) show(id,false)
 }
 function renderPendingCode(){
+  const ready=hasCode()
+  dialog.classList.toggle('seeking',!ready)
+  show('retry-code',false)
   show('code',true)
+  show('countdown',ready)
   show('qr',Boolean(active.qr))
   show('copy',Boolean(active.emv))
   el('emv').closest('label').hidden=!active.emv
   if(active.qr) el('qr').src=active.qr
   el('emv').value=active.emv||''
   text('copy','Copiar código Pix')
-  text('instruction',!active.emv?'A cobrança foi criada. Estamos buscando o código Pix.':
-    active.qr?'Escaneie o QR Code ou copie o código para o aplicativo do seu banco. Confira o valor e o favorecido antes de pagar.':
-    'Copie o código Pix para o aplicativo do seu banco. Confira o valor e o favorecido antes de pagar.')
-  text('state',active.emv?'Aguardando pagamento…':'Consultando o código…')
+  text('close',ready?'Fechar':'Voltar ao formulário')
+  if(!ready){
+    text('title','Buscando seu Pix')
+    text('instruction','A cobrança foi criada. Estamos buscando o código para você pagar.')
+    return
+  }
+  lookupUntil=0
+  text('title','Pague com Pix')
+  const how=active.qr && active.emv?'Escaneie o QR Code ou copie o código para o aplicativo do seu banco.':
+    active.qr?'Escaneie o QR Code pelo aplicativo do seu banco.':'Copie o código Pix para o aplicativo do seu banco.'
+  text('instruction',how+' Confira o valor e o favorecido antes de pagar.')
+  text('state','Aguardando pagamento…')
+}
+function pauseLookup(){
+  // Invalida a resposta em voo e mantém apenas o relógio de validade.
+  sequence++
+  clearTimeout(timer)
+  lookupUntil=0
+  active.paused=true
+  active.lookupRef=lookupRef
+  save(active)
+  show('retry-code',true)
+  show('countdown',false)
+  text('title','Código Pix ainda indisponível')
+  text('instruction','A AnubisPay registrou o pedido, mas o código ainda não chegou. Busque o código da mesma cobrança sem criar outro Pix.')
+  text('state','Se já pagou, não pague novamente.'+(lookupRef?' Referência '+lookupRef+'.':''))
+  text('close','Voltar ao formulário')
+  dialog.scrollTop=0
+}
+function startLookup(){
+  checkedList=false
+  lookupRef=active.lookupRef||''
+  lookupUntil=Date.now()+lookupBudget
+}
+el('retry-code').onclick=()=>{
+  if(busy || !active?.paused || expired() || hasCode()) return
+  active.paused=false
+  openPayment()
+}
+el('qr').onerror=()=>{
+  if(!active?.qr || !dialog.open || expired() || !el('confirm-replace').hidden) return
+  active.qr=null
+  save(active)
+  if(active.emv) renderPendingCode()
+  else {
+    renderPendingCode()
+    pauseLookup()
+  }
 }
 function showExpired(){
+  lookupUntil=0
   clearChoices()
   clearInterval(ticker)
   clearCode()
@@ -152,6 +206,11 @@ function showExpired(){
 }
 function tick(){
   if (!remaining()) return showExpired()
+  if(lookupUntil && !hasCode() && el('confirm-replace').hidden){
+    const wait=Math.ceil((lookupUntil-Date.now())/1000)
+    if(wait<=0) return pauseLookup()
+    text('state','Tentando por mais '+wait+' s…')
+  }
   const seconds=Math.ceil(remaining()/1000)
   text('clock',[Math.floor(seconds/60),seconds%60].map(v=>String(v).padStart(2,'0')).join(':'))
   el('countdown').classList.toggle('ending',seconds<=60)
@@ -197,12 +256,16 @@ function openPayment(){
   else{
     renderPendingCode()
     show('replace',active.renewable===true)
+    if(!hasCode()){
+      startLookup()
+      if(active.paused) pauseLookup()
+    }
+    ticker=setInterval(tick,250)
     tick()
-    ticker=setInterval(tick,500)
   }
   if(!dialog.open) dialog.showModal()
   dialog.scrollTop=0
-  if(!retryable.includes(active.status)) poll(sequence)
+  if(!retryable.includes(active.status) && (!active.paused || expired())) poll(sequence)
 }
 function resetForm(){
   stopWatching()
@@ -227,8 +290,12 @@ function sessionEnded(){
 async function poll(version){
   if(version!==sequence || !active || !dialog.open) return
   try {
-    const {status,remainingMs,qr,emv}=await request({action:'status',token:active.token,needCode:!active.emv})
+    const needCode=!hasCode() && !expired()
+    const checkList=needCode && !checkedList
+    if(checkList) checkedList=true
+    const {status,remainingMs,qr,emv,ref}=await request({action:'status',token:active.token,needCode,checkList})
     if(version!==sequence || !dialog.open) return
+    if(ref) lookupRef=ref
     if(Object.hasOwn(terminal,status)) return finish(status)
     if(retryable.includes(status)){
       active.status=status
@@ -242,23 +309,28 @@ async function poll(version){
     }
     if(expired()){
       if(!dialog.classList.contains('expired')) showExpired()
-    }else if(!active.emv && emv){
+    }else if(!hasCode() && (emv || qr)){
+      active.paused=false
+      delete active.lookupRef
       active.emv=emv
       active.qr=qr
       save(active)
       if(el('confirm-replace').hidden) renderPendingCode()
-    }else if(active.emv) text('state','Aguardando pagamento…')
+    }else if(hasCode() && el('confirm-replace').hidden) text('state','Aguardando pagamento…')
   }catch(e){
     if(version!==sequence || !dialog.open) return
     if(e.cause===403) return sessionEnded()
-    if(!expired()) text('state','Falha ao consultar o pagamento. Tentando novamente…'+(e.ref?' Referência '+e.ref+'.':''))
+    if(e.ref) lookupRef=e.ref
+    if(!expired() && hasCode()) text('state','Falha ao consultar o pagamento. Tentando novamente…'+(e.ref?' Referência '+e.ref+'.':''))
   }
-  if(dialog.open && version===sequence) timer=setTimeout(()=>poll(version),expired()?15000:6000)
+  if(dialog.open && version===sequence) timer=setTimeout(()=>poll(version),expired()?15000:hasCode()?6000:2500)
 }
 el('replace').onclick=()=>{
   if(busy || !active?.renewable || active.status!=='PENDING' || expired()) return
   clearCode()
-  show('replace',false)
+  clearChoices()
+  text('state','')
+  text('close','Fechar')
   show('confirm-replace',true)
   show('renew',true)
   text('title','Gerar outro Pix?')
@@ -316,6 +388,11 @@ dialog.addEventListener('close',()=>{
   if(dialog.open) return
   stopWatching()
   if(!busy && active && expired()) resetForm()
+  else if(!busy && active?.status==='PENDING' && !hasCode()){
+    // Desbloqueia a página. O botão principal permite voltar à mesma cobrança.
+    lock(false)
+    label('RETOMAR MEU PIX')
+  }
 })
 document.addEventListener('visibilitychange',()=>{
   if(!document.hidden && dialog.open && !busy && active?.status==='PENDING') tick()
@@ -333,10 +410,21 @@ el('new-attempt').onclick=()=>{
   attempt=null
   el('checkout').requestSubmit()
 }
+// Se o comprador decidir editar o cadastro ou a seleção, não volte a impor
+// os itens do pedido anterior ao enviar o formulário.
+el('checkout').addEventListener('input',()=>{
+  if(busy || dialog.open || !active || hasCode() || active.status!=='PENDING') return
+  resetForm()
+  text('error','Você alterou o pedido. Ao gerar um novo Pix, pague somente o código mais recente.')
+})
 el('checkout').addEventListener('submit',async e=>{
   e.preventDefault()
   if (busy || mode!=='live') return
-  if (active) return openPayment()
+  if (active){
+    lock(true)
+    if(active.paused) active.paused=false
+    return openPayment()
+  }
   show('new-attempt',false)
   const invalid=inputs.filter(input=>!validate(input))
   if(invalid.length) return invalid[0].focus()
